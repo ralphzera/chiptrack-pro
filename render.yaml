@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: chiptrack-pro
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@chiptrack.com
+      - key: ADMIN_PASSWORD
+        value: admin123
