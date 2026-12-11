@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Ambientes virtuais
+.venv/
+.venv*/
+venv/
+env/
+
+# Empacotamento (PyInstaller)
+build/
+dist/
+
+# Banco de dados e segredos locais
+*.db
+*.sqlite
+*.sqlite3
+.env
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

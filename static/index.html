@@ -3,10 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ChipTrack Pro v4 | Telemetria ERB, Score & Estoque</title>
+  <title>ChipTrack Pro v2 | Telemetria ERB, Score &amp; Estoque</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    /* Fallback CSS offline caso o CDN Tailwind/Leaflet não carregue */
+    :root { color-scheme: dark; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background: #020617; color: #f1f5f9; }
+    .hidden { display: none !important; }
+    .flex { display: flex; }
+    .grid { display: grid; gap: 1rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 0.7rem; text-align: left; border-bottom: 1px solid #1e293b; }
+    button { cursor: pointer; border: 1px solid transparent; border-radius: 0.45rem; }
+    input, select, textarea { background: #020617; color: #f1f5f9; border: 1px solid #334155; border-radius: 0.45rem; padding: 0.45rem 0.6rem; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
+    .map-offline { display: flex; align-items: center; justify-content: center; text-align: center; background: #0f172a; border: 1px dashed #334155; color: #94a3b8; font-size: 0.8rem; padding: 1rem; }
+  </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
 
@@ -14,23 +28,25 @@
   <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 p-8 rounded-2xl w-full max-w-md shadow-2xl">
       <div class="mb-6 text-center">
-        <span class="px-3 py-1 text-xs font-semibold bg-emerald-500/10 text-emerald-400 rounded-full border border-emerald-500/20">TELEMETRIA M2M & ERB • v4.0</span>
+        <span class="px-3 py-1 text-xs font-semibold bg-emerald-500/10 text-emerald-400 rounded-full border border-emerald-500/20">TELEMETRIA M2M &amp; ERB • v2.0</span>
         <h1 class="text-2xl font-bold mt-3 text-white">ChipTrack Pro</h1>
-        <p class="text-slate-400 text-sm mt-1">Autenticação obrigatória para controle de ativos</p>
+        <p class="text-slate-400 text-sm mt-1">Autenticação segura (Cookie HttpOnly + RBAC)</p>
       </div>
       <form id="login-form" class="space-y-4">
         <div>
           <label class="block text-xs uppercase text-slate-400 mb-1">E-mail Corporativo</label>
-          <input type="email" id="login-email" value="admin@chiptrack.com" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <input type="email" id="login-email" placeholder="usuario@empresa.com" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
         </div>
         <div>
           <label class="block text-xs uppercase text-slate-400 mb-1">Senha</label>
-          <input type="password" id="login-senha" value="admin123" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <input type="password" id="login-senha" placeholder="••••••••" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
         </div>
         <p id="login-erro" class="text-rose-400 text-xs hidden"></p>
         <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-lg transition">Entrar no Sistema</button>
       </form>
-      <p class="text-xs text-slate-500 mt-4 text-center">Acesso padrão: admin@chiptrack.com / admin123</p>
+      <div id="demo-local-box" class="hidden mt-4 text-center">
+        <button type="button" id="btn-demo-local" class="text-xs text-slate-400 hover:text-emerald-400 underline">Preencher acesso demo local</button>
+      </div>
     </div>
   </div>
 
@@ -39,17 +55,19 @@
     <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-wrap justify-between items-center gap-4">
       <div>
         <h1 class="text-xl font-bold text-white flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-          ChipTrack Pro — Telemetria ERB, Score & Estoque
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          ChipTrack Pro v2.0 — Telemetria ERB, Score &amp; Estoque
         </h1>
-        <p class="text-xs text-slate-400">Classificação inteligente POS vs. Celular via TAC/IMEI, APN e Handover de Torres</p>
+        <p class="text-xs text-slate-400">Classificação POS vs. Celular via TAC/IMEI, APN, Handover e Detecção de SIM Swap</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <span id="user-badge" class="text-xs text-slate-300 bg-slate-800 px-3 py-1.5 rounded-lg"></span>
-        <button onclick="abrirModalCadastro()" class="bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold px-3 py-2 rounded-lg">+ Cadastrar ICCID</button>
-        <button onclick="abrirModalTorre()" class="bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold px-3 py-2 rounded-lg">📡 Simular Pacote ERB</button>
-        <button onclick="exportarCSV()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold px-3 py-2 rounded-lg text-emerald-400">⬇ Exportar CSV</button>
-        <button onclick="logout()" class="bg-slate-800 hover:bg-slate-700 text-xs px-3 py-2 rounded-lg text-slate-300">Sair</button>
+        <button type="button" data-acao="abrir-cadastro" class="acao-escrita bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold px-3 py-2 rounded-lg text-white">+ Cadastrar ICCID</button>
+        <button type="button" data-acao="abrir-lote" class="acao-escrita bg-teal-700 hover:bg-teal-600 text-xs font-semibold px-3 py-2 rounded-lg text-white">📥 Importar Lote</button>
+        <button type="button" data-acao="abrir-torre" class="acao-escrita bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold px-3 py-2 rounded-lg text-white">📡 Simular ERB</button>
+        <button type="button" data-acao="abrir-usuarios" id="btn-usuarios" class="hidden bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold px-3 py-2 rounded-lg text-amber-300">👥 Usuários</button>
+        <button type="button" data-acao="exportar-csv" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold px-3 py-2 rounded-lg text-emerald-400">⬇ Exportar CSV</button>
+        <button type="button" data-acao="logout" class="bg-slate-800 hover:bg-slate-700 text-xs px-3 py-2 rounded-lg text-slate-300">Sair</button>
       </div>
     </header>
 
@@ -90,17 +108,17 @@
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-4">
           <div class="flex justify-between items-center mb-3">
-            <h2 class="text-sm font-semibold text-slate-200">Localização Geográfica via Triangulação de Torre (OpenStreetMap)</h2>
+            <h2 class="text-sm font-semibold text-slate-200">Localização Geográfica via Torre ERB (OpenStreetMap)</h2>
             <div class="flex gap-3 text-[11px]">
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> POS</span>
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span> Celular</span>
-              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Alerta</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Alerta / Bloqueado</span>
             </div>
           </div>
-          <div id="map" class="h-72 rounded-lg z-0" style="filter: brightness(0.92) contrast(1.05);"></div>
+          <div id="map" class="h-72 rounded-lg z-0" style="min-height: 18rem;"></div>
         </div>
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col">
-          <h2 class="text-sm font-semibold mb-3 text-slate-200">Auditoria & Eventos das Antenas (ERBs)</h2>
+          <h2 class="text-sm font-semibold mb-3 text-slate-200">Auditoria &amp; Eventos das Antenas (ERBs)</h2>
           <div id="logs-list" class="space-y-2 overflow-y-auto max-h-72 text-xs"></div>
         </div>
       </div>
@@ -108,16 +126,17 @@
       <!-- TABELA DE CHIPS -->
       <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
         <div class="p-4 border-b border-slate-800 flex flex-wrap justify-between items-center gap-3">
-          <h2 class="text-sm font-semibold">Inventário Técnico de Chips (Chave ICCID & Score de Classificação)</h2>
-          <div class="flex gap-2">
-            <select id="filtro-status" onchange="renderizarTabela()" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">
+          <h2 class="text-sm font-semibold">Inventário Técnico de Chips (ICCID, Score &amp; Status)</h2>
+          <div class="flex flex-wrap gap-2">
+            <select id="filtro-status" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">
               <option value="TODOS">Todos os Status</option>
               <option value="POS">Somente POS</option>
               <option value="CELULAR">Somente Celular</option>
               <option value="ESTOQUE">Somente Estoque</option>
+              <option value="BLOQUEADO">Somente Bloqueados</option>
               <option value="ALERTA">Com Alerta / Risco</option>
             </select>
-            <input type="text" id="busca" onkeyup="renderizarTabela()" placeholder="Filtrar ICCID, linha ou torre..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs w-56" />
+            <input type="text" id="busca" placeholder="Filtrar ICCID, linha ou torre..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs w-56" />
           </div>
         </div>
         <div class="overflow-x-auto">
@@ -126,9 +145,9 @@
               <tr>
                 <th class="p-3">ICCID / Linha</th>
                 <th class="p-3">Operadora</th>
-                <th class="p-3">Classificação & Score</th>
+                <th class="p-3">Classificação &amp; Score</th>
                 <th class="p-3">Justificativa Técnica (TAC / APN / ERB)</th>
-                <th class="p-3">Torre & Alerta</th>
+                <th class="p-3">Torre &amp; Alerta</th>
                 <th class="p-3">Consumo</th>
                 <th class="p-3">Ações</th>
               </tr>
@@ -141,10 +160,10 @@
   </div>
 
   <!-- MODAL CADASTRAR ICCID -->
-  <div id="modal-cadastro" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
+  <div id="modal-cadastro" class="modal-backdrop hidden">
     <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-md">
       <h3 class="font-bold text-base mb-1">Cadastrar Chip pelo Código de Barras</h3>
-      <p class="text-xs text-slate-400 mb-4">Digite os 19 ou 20 dígitos impressos abaixo do código de barras do cartão SIM (ICCID).</p>
+      <p class="text-xs text-slate-400 mb-4">Digite os 19 ou 20 dígitos impressos no cartão SIM (ICCID).</p>
       <form id="form-cadastro" class="space-y-3 text-xs">
         <div>
           <label class="block text-slate-400 mb-1">ICCID (19 a 20 números)</label>
@@ -163,35 +182,51 @@
           </div>
           <div>
             <label class="block text-slate-400 mb-1">Franquia (MB)</label>
-            <input type="number" id="cad-franquia" value="1024" required class="w-full bg-slate-950 border border-slate-700 rounded p-2" />
+            <input type="number" id="cad-franquia" value="1024" min="1" required class="w-full bg-slate-950 border border-slate-700 rounded p-2" />
           </div>
         </div>
         <div class="flex justify-end gap-2 pt-3">
-          <button type="button" onclick="fecharModais()" class="px-3 py-2 bg-slate-800 rounded">Cancelar</button>
-          <button type="submit" class="px-4 py-2 bg-emerald-600 font-semibold rounded">Salvar no Estoque</button>
+          <button type="button" data-acao="fechar-modais" class="px-3 py-2 bg-slate-800 rounded">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 font-semibold rounded text-white">Salvar no Estoque</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL IMPORTAR LOTE CSV -->
+  <div id="modal-lote" class="modal-backdrop hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-lg">
+      <h3 class="font-bold text-base mb-1">Importar Chips em Lote (CSV)</h3>
+      <p class="text-xs text-slate-400 mb-3">Uma linha por chip: <span class="font-mono text-slate-300">iccid;numero_linha;operadora;franquia_mb</span></p>
+      <form id="form-lote" class="space-y-3 text-xs">
+        <textarea id="lote-csv" rows="6" placeholder="8955061020004819291;(27) 99800-0001;Vivo;1024&#10;8955061020004819292;(27) 99800-0002;Claro;2048" required class="w-full bg-slate-950 border border-slate-700 rounded p-2 font-mono"></textarea>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-acao="fechar-modais" class="px-3 py-2 bg-slate-800 rounded">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-teal-600 font-semibold rounded text-white">Importar Lote</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- MODAL SIMULAR TELEMETRIA DA TORRE -->
-  <div id="modal-torre" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
+  <div id="modal-torre" class="modal-backdrop hidden">
     <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-md">
       <h3 class="font-bold text-base mb-1">Receber Sinal de Torre (ERB / Operadora)</h3>
-      <p class="text-xs text-slate-400 mb-4">Simula a leitura da antena e testa o motor de score e alertas de divergência.</p>
+      <p class="text-xs text-slate-400 mb-4">Simula a leitura da antena e testa o motor de score, alertas e SIM Swap.</p>
       <form id="form-torre" class="space-y-3 text-xs">
         <div>
           <label class="block text-slate-400 mb-1">Selecione o Chip (ICCID)</label>
           <select id="torre-iccid" class="w-full bg-slate-950 border border-slate-700 rounded p-2 font-mono"></select>
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">Cenário de Hardware & Rede na Torre</label>
+          <label class="block text-slate-400 mb-1">Cenário de Hardware &amp; Rede na Torre</label>
           <select id="torre-imei" class="w-full bg-slate-950 border border-slate-700 rounded p-2">
             <option value="359104220099112|m2m.pos.br|0">Normal POS: Maquininha PAX A920 (TAC 35910422 • APN M2M • 0 trocas ERB)</option>
             <option value="354892108877123|m2m.pos.br|0">Normal POS: Ingenico Move/5000 (TAC 35489210 • APN M2M • 0 trocas ERB)</option>
             <option value="352099415544321|bandalarga.br|7">Normal Celular: Samsung Galaxy A54 (TAC 35209941 • 7 trocas ERB)</option>
             <option value="359104220099112|m2m.pos.br|6">⚠️ Anomalia POS: Maquininha PAX em deslocamento rápido (6 trocas ERB/h)</option>
             <option value="353901881122334|m2m.pos.br|4">⚠️ Anomalia Chip: iPhone usando APN M2M de maquininha (4 trocas ERB/h)</option>
+            <option value="354120950011223|bandalarga.br|5">🚨 Fraude SIM Swap: Troca abrupta de IMEI para Xiaomi Redmi Note 13</option>
           </select>
         </div>
         <div>
@@ -206,139 +241,188 @@
         </div>
         <div>
           <label class="block text-slate-400 mb-1">Consumo de Dados na Sessão (MB)</label>
-          <input type="number" id="torre-mb" value="45" min="1" class="w-full bg-slate-950 border border-slate-700 rounded p-2" />
+          <input type="number" id="torre-mb" value="45" min="0" step="0.1" class="w-full bg-slate-950 border border-slate-700 rounded p-2" />
         </div>
         <div class="flex justify-end gap-2 pt-3">
-          <button type="button" onclick="fecharModais()" class="px-3 py-2 bg-slate-800 rounded">Cancelar</button>
-          <button type="submit" class="px-4 py-2 bg-indigo-600 font-semibold rounded">Transmitir Sinal ERB</button>
+          <button type="button" data-acao="fechar-modais" class="px-3 py-2 bg-slate-800 rounded">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-indigo-600 font-semibold rounded text-white">Transmitir Sinal ERB</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- MODAL TIMELINE DO ICCID -->
-  <div id="modal-timeline" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
+  <div id="modal-timeline" class="modal-backdrop hidden">
     <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-lg">
       <div class="flex justify-between items-start mb-3">
         <div>
           <h3 class="font-bold text-base">Ciclo de Vida do Chip (ICCID)</h3>
           <p id="timeline-subtitle" class="text-xs text-emerald-400 font-mono"></p>
         </div>
-        <button onclick="fecharModais()" class="text-slate-400 hover:text-white text-sm">✕</button>
+        <button type="button" data-acao="fechar-modais" class="text-slate-400 hover:text-white text-sm">✕</button>
       </div>
       <div id="timeline-body" class="space-y-2 max-h-80 overflow-y-auto text-xs border-l-2 border-slate-700 pl-4 ml-2"></div>
     </div>
   </div>
 
+  <!-- MODAL GESTÃO DE USUÁRIOS (ADMIN) -->
+  <div id="modal-usuarios" class="modal-backdrop hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-lg space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-base">Usuários e Perfis (RBAC)</h3>
+        <button type="button" data-acao="fechar-modais" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+      <div id="usuarios-lista" class="space-y-2 max-h-44 overflow-y-auto text-xs"></div>
+      <form id="form-usuario" class="grid grid-cols-2 gap-2 text-xs border-t border-slate-800 pt-3">
+        <input type="text" id="usr-nome" placeholder="Nome" required class="bg-slate-950 border border-slate-700 rounded p-2" />
+        <input type="email" id="usr-email" placeholder="E-mail" required class="bg-slate-950 border border-slate-700 rounded p-2" />
+        <input type="password" id="usr-senha" placeholder="Senha (mín. 6)" minlength="6" required class="bg-slate-950 border border-slate-700 rounded p-2" />
+        <select id="usr-perfil" class="bg-slate-950 border border-slate-700 rounded p-2">
+          <option value="operador">Operador</option>
+          <option value="auditor">Auditor (somente leitura)</option>
+          <option value="admin">Administrador</option>
+        </select>
+        <div class="col-span-2 flex justify-end pt-1">
+          <button type="submit" class="px-4 py-2 bg-emerald-600 font-semibold rounded text-white">Criar Usuário</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
-    let token = localStorage.getItem("chiptrack_token");
+    const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
+
+    let usuarioAtual = null;
     let chipsData = [];
-    let map, markersLayer;
+    let map = null;
+    let markersLayer = null;
+
+    if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+      document.getElementById("demo-local-box").classList.remove("hidden");
+      document.getElementById("btn-demo-local").addEventListener("click", () => {
+        document.getElementById("login-email").value = "admin@chiptrack.com";
+        document.getElementById("login-senha").value = "admin123";
+      });
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const res = await fetch(url, { credentials: "same-origin", ...opts });
+      if (res.status === 401 && usuarioAtual) {
+        usuarioAtual = null;
+        location.reload();
+        throw new Error("Sessão expirada");
+      }
+      return res;
+    }
 
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const errEl = document.getElementById("login-erro");
+      errEl.classList.add("hidden");
       const form = new URLSearchParams();
-      form.append("username", document.getElementById("login-email").value);
+      form.append("username", document.getElementById("login-email").value.trim());
       form.append("password", document.getElementById("login-senha").value);
 
-      const res = await fetch("/api/auth/login", { method: "POST", body: form });
+      const res = await fetch("/api/auth/login", { method: "POST", body: form, credentials: "same-origin" });
       const data = await res.json();
       if (!res.ok) {
-        const err = document.getElementById("login-erro");
-        err.textContent = data.detail;
-        err.classList.remove("hidden");
+        errEl.textContent = data.detail || "Falha ao autenticar";
+        errEl.classList.remove("hidden");
         return;
       }
-      token = data.access_token;
-      localStorage.setItem("chiptrack_token", token);
-      localStorage.setItem("chiptrack_user", data.usuario.nome);
-      iniciarApp();
+      usuarioAtual = data.usuario;
+      await iniciarApp();
     });
 
-    function logout() {
-      localStorage.clear();
+    async function logout() {
+      await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+      usuarioAtual = null;
       location.reload();
     }
 
     async function iniciarApp() {
-      if (!token) return;
       document.getElementById("login-screen").classList.add("hidden");
       document.getElementById("app-screen").classList.remove("hidden");
-      document.getElementById("user-badge").textContent = "Operador: " + (localStorage.getItem("chiptrack_user") || "Gestor");
+      document.getElementById("user-badge").textContent = `${usuarioAtual.nome} (${usuarioAtual.perfil})`;
 
+      const podeEscrever = usuarioAtual.perfil === "admin" || usuarioAtual.perfil === "operador";
+      document.querySelectorAll(".acao-escrita").forEach((el) => el.classList.toggle("hidden", !podeEscrever));
+      document.getElementById("btn-usuarios").classList.toggle("hidden", usuarioAtual.perfil !== "admin");
+
+      const mapEl = document.getElementById("map");
       if (!map) {
-        map = L.map("map").setView([-20.25, -40.30], 11);
-        const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: "&copy; OpenStreetMap"
-        });
-        osmLayer.on("tileerror", () => {
-          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        if (typeof L !== "undefined") {
+          map = L.map("map").setView([-20.25, -40.30], 11);
+          L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
             maxZoom: 19,
             attribution: "&copy; OpenStreetMap"
           }).addTo(map);
-        });
-        osmLayer.addTo(map);
-        markersLayer = L.layerGroup().addTo(map);
+          markersLayer = L.layerGroup().addTo(map);
+        } else {
+          mapEl.classList.add("map-offline");
+          mapEl.textContent = "Mapa indisponível offline (OpenStreetMap/Leaflet não carregado). A telemetria continua funcionando normalmente.";
+        }
       }
       await carregarDados();
     }
 
     async function carregarDados() {
-      const res = await fetch("/api/chips", { headers: { Authorization: `Bearer ${token}` } });
-      if (res.status === 401) return logout();
+      const res = await apiFetch("/api/chips");
+      if (!res.ok) return;
       const data = await res.json();
-      chipsData = data.chips;
+      chipsData = data.chips || [];
 
       document.getElementById("kpi-total").textContent = chipsData.length;
-      document.getElementById("kpi-pos").textContent = chipsData.filter(c => c.status === "ATIVO" && c.tipo_dispositivo === "POS").length;
-      document.getElementById("kpi-cel").textContent = chipsData.filter(c => c.status === "ATIVO" && c.tipo_dispositivo === "CELULAR").length;
-      document.getElementById("kpi-estoque").textContent = chipsData.filter(c => c.status === "ESTOQUE").length;
-      document.getElementById("kpi-alertas").textContent = chipsData.filter(c => c.alerta_divergencia).length;
+      document.getElementById("kpi-pos").textContent = chipsData.filter((c) => c.status === "ATIVO" && c.tipo_dispositivo === "POS").length;
+      document.getElementById("kpi-cel").textContent = chipsData.filter((c) => c.status === "ATIVO" && c.tipo_dispositivo === "CELULAR").length;
+      document.getElementById("kpi-estoque").textContent = chipsData.filter((c) => c.status === "ESTOQUE").length;
+      document.getElementById("kpi-alertas").textContent = chipsData.filter((c) => c.alerta_divergencia || c.status === "BLOQUEADO").length;
 
-      // Estoque mínimo por operadora
-      const estDiv = document.getElementById("estoque-operadoras");
-      estDiv.innerHTML = Object.entries(data.estoque_por_operadora).map(([op, info]) => `
-        <div class="p-3 rounded-lg border ${info.baixo ? 'bg-rose-950/30 border-rose-500/40' : 'bg-slate-950 border-slate-800'} flex justify-between items-center">
+      document.getElementById("estoque-operadoras").innerHTML = Object.entries(data.estoque_por_operadora || {}).map(([op, info]) => `
+        <div class="p-3 rounded-lg border ${info.baixo ? "bg-rose-950/30 border-rose-500/40" : "bg-slate-950 border-slate-800"} flex justify-between items-center">
           <div>
-            <p class="font-semibold text-slate-200">${op}</p>
-            <p class="text-[11px] ${info.baixo ? 'text-rose-400' : 'text-emerald-400'}">
-              ${info.baixo ? '⚠️ Reposição necessária' : '✓ Estoque adequado'}
+            <p class="font-semibold text-slate-200">${esc(op)}</p>
+            <p class="text-[11px] ${info.baixo ? "text-rose-400" : "text-emerald-400"}">
+              ${info.baixo ? "⚠️ Reposição necessária" : "✓ Estoque adequado"}
             </p>
           </div>
-          <span class="text-lg font-bold ${info.baixo ? 'text-rose-400' : 'text-white'}">${info.disponivel}</span>
+          <span class="text-lg font-bold ${info.baixo ? "text-rose-400" : "text-white"}">${Number(info.disponivel)}</span>
         </div>
       `).join("");
 
-      // Logs de auditoria
-      document.getElementById("logs-list").innerHTML = data.logs.map(l => `
+      document.getElementById("logs-list").innerHTML = (data.logs || []).map((l) => `
         <div class="bg-slate-950 border border-slate-800 p-2 rounded">
           <div class="flex justify-between text-[10px] text-slate-400">
-            <span class="font-mono text-emerald-400">${l.iccid}</span>
-            <span>${new Date(l.data_hora).toLocaleTimeString()}</span>
+            <span class="font-mono text-emerald-400">${esc(l.iccid)}</span>
+            <span>${esc(new Date(l.data_hora).toLocaleTimeString())}</span>
           </div>
-          <p class="text-slate-200 mt-0.5">${l.evento}</p>
-          <p class="text-[10px] text-slate-500 mt-0.5">Resp.: ${l.operador_responsavel}</p>
+          <p class="text-slate-200 mt-0.5">${esc(l.evento)}</p>
+          <p class="text-[10px] text-slate-500 mt-0.5">Resp.: ${esc(l.operador_responsavel)}</p>
         </div>
       `).join("");
 
-      // Mapa
-      markersLayer.clearLayers();
-      chipsData.filter(c => c.latitude && c.longitude).forEach(c => {
-        const cor = c.alerta_divergencia ? "#f43f5e" : (c.tipo_dispositivo === "POS" ? "#fbbf24" : "#38bdf8");
-        const marker = L.circleMarker([c.latitude, c.longitude], {
-          radius: 9, fillColor: cor, color: "#fff", weight: 2, fillOpacity: 0.92
+      if (markersLayer && typeof L !== "undefined") {
+        markersLayer.clearLayers();
+        chipsData.filter((c) => c.latitude != null && c.longitude != null).forEach((c) => {
+          const cor = (c.alerta_divergencia || c.status === "BLOQUEADO")
+            ? "#f43f5e"
+            : (c.tipo_dispositivo === "POS" ? "#fbbf24" : "#38bdf8");
+          const marker = L.circleMarker([c.latitude, c.longitude], {
+            radius: 9, fillColor: cor, color: "#fff", weight: 2, fillOpacity: 0.92
+          });
+          const labelTipo = c.tipo_dispositivo === "POS" ? "💳 Maquininha POS" : "📱 Celular";
+          marker.bindPopup(`
+            <b>${esc(labelTipo)} (Score ${Number(c.score_confianca)}%)</b><br/>
+            Hardware: ${esc(c.modelo_hardware)}<br/>
+            ICCID: ${esc(c.iccid)}<br/>
+            Torre: ${esc(c.cell_id)} (${esc(c.endereco_torre)})<br/>
+            ${c.alerta_divergencia ? `<span style="color:#e11d48"><b>⚠️ ${esc(c.motivo_alerta)}</b></span><br/>` : ""}
+            Consumo: ${Number(c.consumo_mb)} / ${Number(c.franquia_mb)} MB
+          `);
+          markersLayer.addLayer(marker);
         });
-        marker.bindPopup(`
-          <b>${c.tipo_dispositivo === "POS" ? "💳 Maquininha POS" : "📱 Celular"} (Score ${c.score_confianca}%)</b><br/>
-          Hardware: ${c.modelo_hardware}<br/>
-          ICCID: ${c.iccid}<br/>
-          Torre: ${c.cell_id} (${c.endereco_torre})<br/>
-          ${c.alerta_divergencia ? `<span style="color:#e11d48"><b>⚠️ ${c.motivo_alerta}</b></span><br/>` : ""}
-          Consumo: ${c.consumo_mb} / ${c.franquia_mb} MB
-        `);
-        markersLayer.addLayer(marker);
-      });
+      }
 
       renderizarTabela();
     }
@@ -346,95 +430,171 @@
     function renderizarTabela() {
       const q = document.getElementById("busca").value.toLowerCase();
       const filtro = document.getElementById("filtro-status").value;
+      const podeEscrever = usuarioAtual && (usuarioAtual.perfil === "admin" || usuarioAtual.perfil === "operador");
+      const ehAdmin = usuarioAtual && usuarioAtual.perfil === "admin";
 
-      const filtrados = chipsData.filter(c => {
-        const matchTexto = c.iccid.includes(q) || c.numero_linha.toLowerCase().includes(q) || (c.endereco_torre || "").toLowerCase().includes(q);
+      const filtrados = chipsData.filter((c) => {
+        const matchTexto = String(c.iccid).includes(q)
+          || String(c.numero_linha || "").toLowerCase().includes(q)
+          || String(c.endereco_torre || "").toLowerCase().includes(q);
         if (!matchTexto) return false;
         if (filtro === "POS") return c.tipo_dispositivo === "POS";
         if (filtro === "CELULAR") return c.tipo_dispositivo === "CELULAR";
         if (filtro === "ESTOQUE") return c.status === "ESTOQUE";
+        if (filtro === "BLOQUEADO") return c.status === "BLOQUEADO";
         if (filtro === "ALERTA") return c.alerta_divergencia;
         return true;
       });
 
-      document.getElementById("tabela-chips").innerHTML = filtrados.map(c => {
-        const pct = Math.min(100, Math.round((c.consumo_mb / c.franquia_mb) * 100));
-        const badgeTipo = c.tipo_dispositivo === "POS"
+      document.getElementById("tabela-chips").innerHTML = filtrados.map((c) => {
+        const pct = c.franquia_mb > 0 ? Math.min(100, Math.round((c.consumo_mb / c.franquia_mb) * 100)) : 0;
+        const badgeTipo = c.status === "BLOQUEADO"
+          ? `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">🔒 BLOQUEADO</span>`
+          : c.tipo_dispositivo === "POS"
           ? `<span class="px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">💳 POS</span>`
           : c.tipo_dispositivo === "CELULAR"
           ? `<span class="px-2 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20">📱 CELULAR</span>`
           : `<span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">📦 ESTOQUE</span>`;
 
         const scoreBadge = c.score_confianca > 0
-          ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 font-mono text-[10px]">${c.score_confianca}% conf.</span>`
+          ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 font-mono text-[10px]">${Number(c.score_confianca)}% conf.</span>`
           : "";
 
+        const iccidEsc = esc(c.iccid);
+        const acoesEscrita = podeEscrever ? `
+          ${c.status === "ATIVO" ? `<button type="button" data-acao="recolher" data-iccid="${iccidEsc}" class="block w-full text-center text-[11px] bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded text-amber-300">Recolher</button>` : ""}
+          ${c.status === "BLOQUEADO"
+            ? `<button type="button" data-acao="desbloquear" data-iccid="${iccidEsc}" class="block w-full text-center text-[11px] bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded text-emerald-300">Desbloquear</button>`
+            : `<button type="button" data-acao="bloquear" data-iccid="${iccidEsc}" class="block w-full text-center text-[11px] bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded text-rose-300">Bloquear</button>`}
+          ${ehAdmin ? `<button type="button" data-acao="excluir" data-iccid="${iccidEsc}" class="block w-full text-center text-[11px] bg-slate-950 hover:bg-rose-950 px-2 py-1 rounded text-rose-400 border border-slate-800">Excluir</button>` : ""}
+        ` : "";
+
         return `
-          <tr class="hover:bg-slate-800/40 ${c.alerta_divergencia ? 'bg-rose-950/15' : ''}">
+          <tr class="hover:bg-slate-800/40 ${c.alerta_divergencia || c.status === "BLOQUEADO" ? "bg-rose-950/15" : ""}">
             <td class="p-3">
-              <div class="font-mono font-semibold text-white">${c.iccid}</div>
-              <div class="text-slate-400">${c.numero_linha}</div>
+              <div class="font-mono font-semibold text-white">${iccidEsc}</div>
+              <div class="text-slate-400">${esc(c.numero_linha)}</div>
             </td>
-            <td class="p-3">${c.operadora}</td>
+            <td class="p-3">${esc(c.operadora)}</td>
             <td class="p-3">
               <div>${badgeTipo}${scoreBadge}</div>
-              <div class="text-slate-300 mt-1 font-medium">${c.modelo_hardware}</div>
+              <div class="text-slate-300 mt-1 font-medium">${esc(c.modelo_hardware)}</div>
             </td>
             <td class="p-3 max-w-xs">
-              <p class="text-[11px] text-slate-300 leading-relaxed">${c.justificativa_ia}</p>
+              <p class="text-[11px] text-slate-300 leading-relaxed">${esc(c.justificativa_ia)}</p>
             </td>
             <td class="p-3">
-              <div class="text-slate-200">${c.endereco_torre}</div>
-              ${c.cell_id ? `<div class="text-[10px] text-slate-500 font-mono">LAC ${c.lac} | ${c.cell_id}</div>` : ""}
-              ${c.alerta_divergencia ? `<div class="mt-1 text-[10px] text-rose-400 font-semibold">⚠️ ${c.motivo_alerta}</div>` : ""}
+              <div class="text-slate-200">${esc(c.endereco_torre)}</div>
+              ${c.cell_id ? `<div class="text-[10px] text-slate-500 font-mono">LAC ${esc(c.lac)} | ${esc(c.cell_id)}</div>` : ""}
+              ${c.alerta_divergencia ? `<div class="mt-1 text-[10px] text-rose-400 font-semibold">⚠️ ${esc(c.motivo_alerta)}</div>` : ""}
             </td>
             <td class="p-3 w-36">
               <div class="flex justify-between text-[10px] mb-1">
-                <span>${c.consumo_mb} MB</span><span>${pct}%</span>
+                <span>${Number(c.consumo_mb)} MB</span><span>${pct}%</span>
               </div>
               <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                <div class="h-full ${pct > 85 ? 'bg-rose-500' : 'bg-emerald-500'}" style="width: ${pct}%"></div>
+                <div class="h-full ${pct > 85 ? "bg-rose-500" : "bg-emerald-500"}" style="width: ${pct}%"></div>
               </div>
             </td>
             <td class="p-3 space-y-1">
-              <button onclick="verTimeline('${c.iccid}')" class="block w-full text-center text-[11px] bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded text-sky-300">Histórico</button>
-              ${c.status === "ATIVO"
-                ? `<button onclick="devolverEstoque('${c.iccid}')" class="block w-full text-center text-[11px] bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded text-amber-300">Recolher</button>`
-                : ""}
+              <button type="button" data-acao="timeline" data-iccid="${iccidEsc}" class="block w-full text-center text-[11px] bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded text-sky-300">Histórico</button>
+              ${acoesEscrita}
             </td>
           </tr>
         `;
       }).join("");
     }
 
-    function abrirModalCadastro() {
-      document.getElementById("modal-cadastro").classList.replace("hidden", "flex");
+    function abrirModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove("hidden");
+      el.classList.add("flex");
     }
-
-    function abrirModalTorre() {
-      const sel = document.getElementById("torre-iccid");
-      sel.innerHTML = chipsData.map(c => `<option value="${c.iccid}">${c.iccid} (${c.operadora} - ${c.status})</option>`).join("");
-      document.getElementById("modal-torre").classList.replace("hidden", "flex");
+    function fecharModais() {
+      ["modal-cadastro", "modal-lote", "modal-torre", "modal-timeline", "modal-usuarios"].forEach((id) => {
+        const el = document.getElementById(id);
+        el.classList.add("hidden");
+        el.classList.remove("flex");
+      });
     }
 
     async function verTimeline(iccid) {
-      const res = await fetch(`/api/chips/${iccid}/historico`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await apiFetch(`/api/chips/${encodeURIComponent(iccid)}/historico`);
+      if (!res.ok) return;
       const data = await res.json();
-      document.getElementById("timeline-subtitle").textContent = `ICCID: ${iccid} • Linha: ${data.chip.numero_linha}`;
-      document.getElementById("timeline-body").innerHTML = data.historico.map(h => `
+      document.getElementById("timeline-subtitle").textContent = `ICCID: ${data.chip.iccid} • Linha: ${data.chip.numero_linha}`;
+      document.getElementById("timeline-body").innerHTML = (data.historico || []).map((h) => `
         <div class="relative pb-2">
-          <div class="text-[10px] text-slate-400">${new Date(h.data_hora).toLocaleString()} • ${h.operador_responsavel}</div>
-          <div class="text-slate-200 mt-0.5">${h.evento}</div>
+          <div class="text-[10px] text-slate-400">${esc(new Date(h.data_hora).toLocaleString())} • ${esc(h.operador_responsavel)}</div>
+          <div class="text-slate-200 mt-0.5">${esc(h.evento)}</div>
         </div>
       `).join("");
-      document.getElementById("modal-timeline").classList.replace("hidden", "flex");
+      abrirModal("modal-timeline");
     }
 
-    function fecharModais() {
-      document.getElementById("modal-cadastro").classList.replace("flex", "hidden");
-      document.getElementById("modal-torre").classList.replace("flex", "hidden");
-      document.getElementById("modal-timeline").classList.replace("flex", "hidden");
+    async function carregarUsuarios() {
+      const res = await apiFetch("/api/usuarios");
+      if (!res.ok) return;
+      const users = await res.json();
+      document.getElementById("usuarios-lista").innerHTML = users.map((u) => `
+        <div class="flex justify-between items-center bg-slate-950 border border-slate-800 rounded p-2">
+          <div><b class="text-slate-200">${esc(u.nome)}</b> <span class="text-slate-400">(${esc(u.email)})</span></div>
+          <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 uppercase text-[10px]">${esc(u.perfil)}</span>
+        </div>
+      `).join("");
     }
+
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-acao]");
+      if (!btn) return;
+      const acao = btn.dataset.acao;
+      const iccid = btn.dataset.iccid;
+
+      if (acao === "fechar-modais") fecharModais();
+      else if (acao === "logout") await logout();
+      else if (acao === "abrir-cadastro") abrirModal("modal-cadastro");
+      else if (acao === "abrir-lote") abrirModal("modal-lote");
+      else if (acao === "abrir-torre") {
+        document.getElementById("torre-iccid").innerHTML = chipsData
+          .map((c) => `<option value="${esc(c.iccid)}">${esc(c.iccid)} (${esc(c.operadora)} - ${esc(c.status)})</option>`)
+          .join("");
+        abrirModal("modal-torre");
+      } else if (acao === "abrir-usuarios") {
+        await carregarUsuarios();
+        abrirModal("modal-usuarios");
+      } else if (acao === "exportar-csv") {
+        const res = await apiFetch("/api/relatorio/csv");
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "inventario_chiptrack_pro.csv";
+        a.click();
+        window.URL.revokeObjectURL(url);
+      } else if (acao === "timeline" && iccid) {
+        await verTimeline(iccid);
+      } else if (acao === "recolher" && iccid) {
+        await apiFetch(`/api/chips/${encodeURIComponent(iccid)}/devolver-estoque`, { method: "PUT" });
+        await carregarDados();
+      } else if ((acao === "bloquear" || acao === "desbloquear") && iccid) {
+        const status = acao === "bloquear" ? "BLOQUEADO" : "ATIVO";
+        const motivo = acao === "bloquear" ? (window.prompt("Motivo do bloqueio:", "Bloqueio preventivo de auditoria") || "Bloqueio manual") : null;
+        await apiFetch(`/api/chips/${encodeURIComponent(iccid)}/status`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status, motivo })
+        });
+        await carregarDados();
+      } else if (acao === "excluir" && iccid) {
+        if (!window.confirm(`Excluir definitivamente o chip ${iccid}?`)) return;
+        const r = await apiFetch(`/api/chips/${encodeURIComponent(iccid)}`, { method: "DELETE" });
+        if (!r.ok) { const d = await r.json(); alert(d.detail || "Erro ao excluir"); return; }
+        await carregarDados();
+      }
+    });
+
+    document.getElementById("filtro-status").addEventListener("change", renderizarTabela);
+    document.getElementById("busca").addEventListener("input", renderizarTabela);
 
     document.getElementById("form-cadastro").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -444,15 +604,29 @@
         operadora: document.getElementById("cad-operadora").value,
         franquia_mb: parseFloat(document.getElementById("cad-franquia").value)
       };
-      const res = await fetch("/api/chips", {
+      const res = await apiFetch("/api/chips", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
       });
       const data = await res.json();
-      if (!res.ok) return alert(data.detail);
+      if (!res.ok) return alert(data.detail || "Erro ao cadastrar");
       fecharModais();
-      carregarDados();
+      await carregarDados();
+    });
+
+    document.getElementById("form-lote").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await apiFetch("/api/chips/importar-lote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ linhas_csv: document.getElementById("lote-csv").value })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.detail || "Erro na importação");
+      alert(`Importados: ${data.importados} | Duplicados ignorados: ${data.ignorados_duplicados} | Erros: ${(data.erros || []).length}`);
+      fecharModais();
+      await carregarDados();
     });
 
     document.getElementById("form-torre").addEventListener("submit", async (e) => {
@@ -463,39 +637,47 @@
         imei,
         apn,
         cell_id: document.getElementById("torre-cell").value,
-        trocas_torre_1h: parseInt(trocas),
+        trocas_torre_1h: parseInt(trocas, 10),
         consumo_adicional_mb: parseFloat(document.getElementById("torre-mb").value)
       };
-      const res = await fetch("/api/telemetria/sinal-torre", {
+      const res = await apiFetch("/api/telemetria/sinal-torre", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
       });
       const data = await res.json();
-      alert(data.mensagem);
-      fecharModais();
-      carregarDados();
+      alert(data.mensagem || data.detail);
+      if (res.ok) { fecharModais(); await carregarDados(); }
     });
 
-    async function devolverEstoque(iccid) {
-      await fetch(`/api/chips/${iccid}/devolver-estoque`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${token}` }
+    document.getElementById("form-usuario").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = {
+        nome: document.getElementById("usr-nome").value.trim(),
+        email: document.getElementById("usr-email").value.trim(),
+        senha: document.getElementById("usr-senha").value,
+        perfil: document.getElementById("usr-perfil").value
+      };
+      const res = await apiFetch("/api/usuarios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
       });
-      carregarDados();
-    }
+      const data = await res.json();
+      if (!res.ok) return alert(data.detail || "Erro ao criar usuário");
+      document.getElementById("form-usuario").reset();
+      await carregarUsuarios();
+    });
 
-    async function exportarCSV() {
-      const res = await fetch("/api/relatorio/csv", { headers: { Authorization: `Bearer ${token}` } });
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "inventario_chiptrack_pro.csv";
-      a.click();
-    }
-
-    if (token) iniciarApp();
+    (async () => {
+      try {
+        const r = await fetch("/api/auth/me", { credentials: "same-origin" });
+        if (r.ok) {
+          usuarioAtual = await r.json();
+          await iniciarApp();
+        }
+      } catch { /* aguarda login */ }
+    })();
   </script>
 </body>
 </html>

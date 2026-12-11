@@ -1,0 +1,52 @@
+name: CI e Build ChipTrackPro.exe
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q tests
+
+  windows:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: pyinstaller --noconfirm --clean ChipTrackPro.spec
+      - name: Teste de fumaça do executável
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\ChipTrackPro.exe -ArgumentList "--sem-navegador","--porta","8798" -PassThru
+          Start-Sleep 8
+          $h = Invoke-RestMethod http://127.0.0.1:8798/api/health
+          if ($h.status -ne "ok") { throw "Healthcheck falhou" }
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChipTrackPro-windows
+          path: dist/ChipTrackPro.exe
+      - name: Publicar GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/ChipTrackPro.exe
