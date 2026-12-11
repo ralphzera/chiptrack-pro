@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import os
 from contextlib import asynccontextmanager
 
@@ -27,7 +28,14 @@ from .telemetria import (
     TORRES_ERB_DB,
     analisar_codigo_barras,
     analisar_telemetria_rede,
-    jitter_deterministico,
+    jitter_metros,
+    vizinhas_mais_proximas,
+)
+from .triangulacao import (
+    AncoraERB,
+    distancia_haversine_m,
+    estimar_rsrp_esperado_dbm,
+    triangular_posicao,
 )
 
 
@@ -53,6 +61,25 @@ def popular_dados_iniciais():
             db.add(admin)
 
         if db.query(Chip).count() == 0:
+            def _seed_tri(cids: list[str], target_lat: float, target_lng: float, use_ta: bool = True) -> dict:
+                ancs = []
+                for idx, cid in enumerate(cids):
+                    t = TORRES_ERB_DB[cid]
+                    d = distancia_haversine_m(t["lat"], t["lng"], target_lat, target_lng)
+                    rsrp = estimar_rsrp_esperado_dbm(d, t["freq_mhz"], t["altura_m"])
+                    ta = int(d // 78.125) if (use_ta and idx == 0) else None
+                    ancs.append(AncoraERB(
+                        cell_id=cid, lat=t["lat"], lng=t["lng"],
+                        freq_mhz=t["freq_mhz"], altura_m=t["altura_m"],
+                        rsrp_dbm=rsrp, timing_advance=ta,
+                        tecnologia=t["tecnologia"], azimute_graus=t["azimute_graus"],
+                        local=t["local"],
+                    ))
+                return triangular_posicao(ancs)
+
+            tri_pos = _seed_tri(["ERB-724-205", "ERB-724-206", "ERB-724-207"], -20.1948, -40.2505, use_ta=True)
+            tri_cel = _seed_tri(["ERB-724-309", "ERB-724-310", "ERB-724-311"], -20.2950, -40.2925, use_ta=True)
+
             exemplos = [
                 Chip(
                     iccid="8955061020004819201", numero_linha="(27) 99812-4401", operadora="Vivo",
@@ -63,7 +90,10 @@ def popular_dados_iniciais():
                     alerta_divergencia=False,
                     imei_atual="359104220019283", apn_conectada="m2m.vivo.com.br",
                     lac="4105", cell_id="ERB-724-205", trocas_torre_1h=0,
-                    latitude=-20.1965, longitude=-40.2580, endereco_torre="Torre Laranjeiras (Av. Civit)",
+                    latitude=tri_pos["latitude"], longitude=tri_pos["longitude"],
+                    raio_incerteza_m=tri_pos["cep95_m"], metodo_localizacao=tri_pos["metodo"],
+                    gdop=tri_pos["gdop"], torres_triangulacao_json=json.dumps(tri_pos["ancoras"], ensure_ascii=False),
+                    endereco_torre="Torre Laranjeiras (Av. Civit)",
                 ),
                 Chip(
                     iccid="8955022090007718345", numero_linha="(27) 99744-1099", operadora="Claro",
@@ -75,7 +105,10 @@ def popular_dados_iniciais():
                     motivo_alerta="Consumo crítico: 89% da franquia atingida",
                     imei_atual="352099418827162", apn_conectada="java.claro.com.br",
                     lac="4110", cell_id="ERB-724-309", trocas_torre_1h=6,
-                    latitude=-20.2976, longitude=-40.2958, endereco_torre="Torre Vitória (Reta da Penha)",
+                    latitude=tri_cel["latitude"], longitude=tri_cel["longitude"],
+                    raio_incerteza_m=tri_cel["cep95_m"], metodo_localizacao=tri_cel["metodo"],
+                    gdop=tri_cel["gdop"], torres_triangulacao_json=json.dumps(tri_cel["ancoras"], ensure_ascii=False),
+                    endereco_torre="Torre Vitória (Reta da Penha)",
                 ),
                 Chip(
                     iccid="8955041030001192834", numero_linha="(27) 99601-8832", operadora="TIM",
@@ -373,6 +406,10 @@ def devolver_estoque(
     chip.cell_id = None
     chip.latitude = None
     chip.longitude = None
+    chip.raio_incerteza_m = None
+    chip.metodo_localizacao = None
+    chip.gdop = None
+    chip.torres_triangulacao_json = None
     chip.endereco_torre = "Almoxarifado Central"
     db.add(TelemetriaLog(
         iccid=iccid,
@@ -400,6 +437,16 @@ def excluir_chip(
 
 # ------------------------------------------------------------------ Telemetria & Relatório
 
+@app.get("/api/torres")
+def listar_torres(_user: Usuario = Depends(get_usuario_atual)):
+    return {
+        "torres": [
+            {**info, "cell_id": cid, "vizinhas": vizinhas_mais_proximas(cid, max_vizinhas=2)}
+            for cid, info in TORRES_ERB_DB.items()
+        ]
+    }
+
+
 @app.post("/api/telemetria/sinal-torre")
 def receber_sinal_torre(
     payload: TelemetriaIngestao,
@@ -417,12 +464,68 @@ def receber_sinal_torre(
         lat_base, lng_base = torre["lat"], torre["lng"]
         lac = torre["lac"]
         local_torre = torre["local"]
+        freq_srv = torre.get("freq_mhz", 1800.0)
+        alt_srv = torre.get("altura_m", 35.0)
+        tec_srv = payload.tecnologia or torre.get("tecnologia", "4G_LTE")
+        az_srv = payload.azimute_graus if payload.azimute_graus is not None else torre.get("azimute_graus")
     elif payload.latitude is not None and payload.longitude is not None:
         lat_base, lng_base = payload.latitude, payload.longitude
         lac = "EXT"
         local_torre = payload.local_torre or f"Torre Externa ({payload.cell_id})"
+        freq_srv = 1800.0
+        alt_srv = 35.0
+        tec_srv = payload.tecnologia
+        az_srv = payload.azimute_graus
     else:
         raise HTTPException(status_code=400, detail="Cell ID de torre não reconhecido (informe latitude/longitude para ERB externa).")
+
+    ancoras: list[AncoraERB] = [
+        AncoraERB(
+            cell_id=payload.cell_id,
+            lat=lat_base,
+            lng=lng_base,
+            freq_mhz=freq_srv,
+            altura_m=alt_srv,
+            rsrp_dbm=payload.rsrp_dbm,
+            timing_advance=payload.timing_advance,
+            tecnologia=tec_srv,
+            azimute_graus=az_srv,
+            local=local_torre,
+        )
+    ]
+    for viz in payload.erbs_vizinhas:
+        tv = TORRES_ERB_DB.get(viz.cell_id)
+        if tv:
+            vlat, vlng = tv["lat"], tv["lng"]
+            vlocal = tv["local"]
+            vfreq = tv.get("freq_mhz", 1800.0)
+            valt = tv.get("altura_m", 35.0)
+            vaz = viz.azimute_graus if viz.azimute_graus is not None else tv.get("azimute_graus")
+            vtec = viz.tecnologia or tv.get("tecnologia", "4G_LTE")
+        elif viz.latitude is not None and viz.longitude is not None:
+            vlat, vlng = viz.latitude, viz.longitude
+            vlocal = viz.local_torre or viz.cell_id
+            vfreq, valt = 1800.0, 35.0
+            vaz = viz.azimute_graus
+            vtec = viz.tecnologia
+        else:
+            raise HTTPException(status_code=400, detail=f"ERB vizinha '{viz.cell_id}' não reconhecida.")
+        ancoras.append(
+            AncoraERB(
+                cell_id=viz.cell_id,
+                lat=vlat,
+                lng=vlng,
+                freq_mhz=vfreq,
+                altura_m=valt,
+                rsrp_dbm=viz.rsrp_dbm,
+                timing_advance=viz.timing_advance,
+                tecnologia=vtec,
+                azimute_graus=vaz,
+                local=vlocal,
+            )
+        )
+
+    tri = triangular_posicao(ancoras, jitter_xy=jitter_metros(chip.iccid))
 
     novo_total_mb = round(chip.consumo_mb + payload.consumo_adicional_mb, 2)
     imei_ant = chip.imei_atual
@@ -436,7 +539,6 @@ def receber_sinal_torre(
         imei_anterior=imei_ant,
     )
 
-    dlat, dlng = jitter_deterministico(chip.iccid)
     chip.status = "ATIVO"
     chip.imei_anterior = imei_ant
     chip.imei_atual = payload.imei
@@ -450,13 +552,20 @@ def receber_sinal_torre(
     chip.cell_id = payload.cell_id
     chip.lac = lac
     chip.trocas_torre_1h = payload.trocas_torre_1h
-    chip.latitude = round(lat_base + dlat, 6)
-    chip.longitude = round(lng_base + dlng, 6)
+    chip.latitude = tri["latitude"]
+    chip.longitude = tri["longitude"]
+    chip.raio_incerteza_m = tri["cep95_m"]
+    chip.metodo_localizacao = tri["metodo"]
+    chip.gdop = tri["gdop"]
+    chip.torres_triangulacao_json = json.dumps(tri["ancoras"], ensure_ascii=False)
     chip.endereco_torre = local_torre
     chip.consumo_mb = novo_total_mb
     chip.ultima_sincronizacao = utcnow()
 
-    evento_txt = f"Sinal ERB {payload.cell_id} ({local_torre}) | {tipo_disp} (Score {score}%) | +{payload.consumo_adicional_mb}MB"
+    evento_txt = (
+        f"Sinal ERB {payload.cell_id} ({local_torre}) | {tipo_disp} (Score {score}%) | "
+        f"{tri['metodo']} (±{tri['cep95_m']}m) | +{payload.consumo_adicional_mb}MB"
+    )
     if alerta and motivo_alerta:
         evento_txt += f" ⚠️ [{motivo_alerta}]"
 
@@ -469,11 +578,12 @@ def receber_sinal_torre(
     ))
     db.commit()
     return {
-        "mensagem": f"Chip classificado como {tipo_disp} ({score}% de confiança) na {local_torre}."
+        "mensagem": f"Chip classificado como {tipo_disp} ({score}% conf.) via {tri['metodo']} (±{tri['cep95_m']}m)."
         + (f" ALERTA: {motivo_alerta}" if alerta else ""),
         "alerta": alerta,
         "score": score,
         "tipo_dispositivo": tipo_disp,
+        "triangulacao": tri,
     }
 
 

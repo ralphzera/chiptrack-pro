@@ -5,6 +5,8 @@ import hashlib
 import re
 from typing import Optional
 
+from .triangulacao import distancia_haversine_m
+
 IIN_OPERADORAS: dict[tuple[str, ...], str] = {
     ("895506", "895510", "895511", "895523"): "Vivo",
     ("895505", "895538"): "Claro",
@@ -76,12 +78,40 @@ TAC_DATABASE: dict[str, tuple[str, str]] = {
 }
 
 TORRES_ERB_DB: dict[str, dict] = {
-    "ERB-724-101": {"lac": "4102", "lat": -20.1286, "lng": -40.3078, "local": "Torre Serra Centro (Av. Central)"},
-    "ERB-724-205": {"lac": "4105", "lat": -20.1965, "lng": -40.2580, "local": "Torre Laranjeiras (Av. Civit)"},
-    "ERB-724-309": {"lac": "4110", "lat": -20.2976, "lng": -40.2958, "local": "Torre Vitória (Reta da Penha)"},
-    "ERB-724-412": {"lac": "4118", "lat": -20.3412, "lng": -40.3881, "local": "Torre Cariacica (Campo Grande)"},
-    "ERB-724-518": {"lac": "4122", "lat": -20.3297, "lng": -40.2925, "local": "Torre Vila Velha (Praia da Costa)"},
+    "ERB-724-101": {"lac": "4102", "lat": -20.1286, "lng": -40.3078, "local": "Torre Serra Centro (Av. Central)", "freq_mhz": 1800.0, "altura_m": 38.0, "azimute_graus": 110.0, "tecnologia": "4G_LTE"},
+    "ERB-724-205": {"lac": "4105", "lat": -20.1965, "lng": -40.2580, "local": "Torre Laranjeiras (Av. Civit)", "freq_mhz": 1800.0, "altura_m": 35.0, "azimute_graus": 75.0, "tecnologia": "4G_LTE"},
+    "ERB-724-206": {"lac": "4105", "lat": -20.1872, "lng": -40.2445, "local": "Torre Laranjeiras Norte (Morada)", "freq_mhz": 1800.0, "altura_m": 34.0, "azimute_graus": 210.0, "tecnologia": "4G_LTE"},
+    "ERB-724-207": {"lac": "4106", "lat": -20.2038, "lng": -40.2422, "local": "Torre Civit II (Colina)", "freq_mhz": 2600.0, "altura_m": 32.0, "azimute_graus": 320.0, "tecnologia": "4G_LTE"},
+    "ERB-724-309": {"lac": "4110", "lat": -20.2976, "lng": -40.2958, "local": "Torre Vitória (Reta da Penha)", "freq_mhz": 1800.0, "altura_m": 40.0, "azimute_graus": 135.0, "tecnologia": "4G_LTE"},
+    "ERB-724-310": {"lac": "4110", "lat": -20.2815, "lng": -40.2912, "local": "Torre Jardim da Penha (5G NR)", "freq_mhz": 3500.0, "altura_m": 30.0, "azimute_graus": 205.0, "tecnologia": "5G_NR"},
+    "ERB-724-311": {"lac": "4111", "lat": -20.3105, "lng": -40.2895, "local": "Torre Enseada do Suá", "freq_mhz": 2100.0, "altura_m": 42.0, "azimute_graus": 350.0, "tecnologia": "4G_LTE"},
+    "ERB-724-412": {"lac": "4118", "lat": -20.3412, "lng": -40.3881, "local": "Torre Cariacica (Campo Grande)", "freq_mhz": 700.0, "altura_m": 45.0, "azimute_graus": 65.0, "tecnologia": "4G_LTE"},
+    "ERB-724-518": {"lac": "4122", "lat": -20.3297, "lng": -40.2925, "local": "Torre Vila Velha (Praia da Costa)", "freq_mhz": 1800.0, "altura_m": 36.0, "azimute_graus": 155.0, "tecnologia": "4G_LTE"},
+    "ERB-724-519": {"lac": "4122", "lat": -20.3442, "lng": -40.2875, "local": "Torre Itapoã (5G NR)", "freq_mhz": 3500.0, "altura_m": 32.0, "azimute_graus": 335.0, "tecnologia": "5G_NR"},
 }
+
+
+def vizinhas_mais_proximas(cell_id: str, max_vizinhas: int = 2, raio_max_m: float = 6000.0) -> list[str]:
+    origem = TORRES_ERB_DB.get(cell_id)
+    if not origem:
+        return []
+    cands = []
+    for cid, t in TORRES_ERB_DB.items():
+        if cid == cell_id:
+            continue
+        d = distancia_haversine_m(origem["lat"], origem["lng"], t["lat"], t["lng"])
+        if d <= raio_max_m:
+            cands.append((d, cid))
+    cands.sort()
+    return [cid for _, cid in cands[:max_vizinhas]]
+
+
+def jitter_metros(iccid: str) -> tuple[float, float]:
+    """Deslocamento pequeno em metros (~±22m) para evitar sobreposição em célula única."""
+    digest = hashlib.sha256(iccid.encode("utf-8")).digest()
+    dx = ((digest[0] / 255.0) - 0.5) * 44.0
+    dy = ((digest[1] / 255.0) - 0.5) * 44.0
+    return dx, dy
 
 
 def jitter_deterministico(iccid: str) -> tuple[float, float]:

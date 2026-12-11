@@ -114,12 +114,13 @@
       <!-- MAPA DE TORRES E AUDITORIA -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <div class="flex justify-between items-center mb-3">
-            <h2 class="text-sm font-semibold text-slate-200">Localização Geográfica via Torre ERB (OpenStreetMap)</h2>
-            <div class="flex gap-3 text-[11px]">
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+            <h2 class="text-sm font-semibold text-slate-200">Multilateração RF 3GPP (WNLS + CEP95)</h2>
+            <div class="flex flex-wrap gap-3 text-[11px]">
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> POS</span>
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span> Celular</span>
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Alerta / Bloqueado</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-400 inline-block"></span> ERB / Raios</span>
             </div>
           </div>
           <div id="map" class="h-72 rounded-lg z-0" style="min-height: 18rem;"></div>
@@ -288,10 +289,15 @@
 
   <!-- MODAL SIMULAR TELEMETRIA DA TORRE -->
   <div id="modal-torre" class="modal-backdrop hidden">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-md">
-      <h3 class="font-bold text-base mb-1">Receber Sinal de Torre (ERB / Operadora)</h3>
-      <p class="text-xs text-slate-400 mb-4">Simula a leitura da antena e testa o motor de score, alertas e SIM Swap.</p>
-      <form id="form-torre" class="space-y-3 text-xs">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-4 w-full max-w-lg space-y-2.5">
+      <div class="flex justify-between items-center gap-3">
+        <div>
+          <h3 class="font-bold text-sm sm:text-base">Simular Sinal de Torre (ERB / 3GPP NMR)</h3>
+          <p class="text-[11px] text-slate-400">Testa classificação, score, SIM Swap e multilateração WNLS (RSRP + Timing Advance).</p>
+        </div>
+        <button type="button" data-acao="fechar-modais" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded text-xs">Fechar ✕</button>
+      </div>
+      <form id="form-torre" class="space-y-2.5 text-xs">
         <div>
           <label class="block text-slate-400 mb-1">Selecione o Chip (ICCID)</label>
           <select id="torre-iccid" class="w-full bg-slate-950 border border-slate-700 rounded p-2 font-mono"></select>
@@ -307,21 +313,27 @@
             <option value="354120950011223|bandalarga.br|5">🚨 Fraude SIM Swap: Troca abrupta de IMEI para Xiaomi Redmi Note 13</option>
           </select>
         </div>
-        <div>
-          <label class="block text-slate-400 mb-1">Antena / Estação Rádio Base (Cell ID)</label>
-          <select id="torre-cell" class="w-full bg-slate-950 border border-slate-700 rounded p-2">
-            <option value="ERB-724-101">ERB-724-101 — Serra Centro (LAC 4102)</option>
-            <option value="ERB-724-205">ERB-724-205 — Laranjeiras / Civit (LAC 4105)</option>
-            <option value="ERB-724-309">ERB-724-309 — Vitória / Reta da Penha (LAC 4110)</option>
-            <option value="ERB-724-412">ERB-724-412 — Cariacica / Campo Grande (LAC 4118)</option>
-            <option value="ERB-724-518">ERB-724-518 — Vila Velha / Praia da Costa (LAC 4122)</option>
-          </select>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="block text-slate-400 mb-1">Antena / ERB Principal</label>
+            <select id="torre-cell" class="w-full bg-slate-950 border border-slate-700 rounded p-2">
+              <option value="ERB-724-205">ERB-724-205 — Laranjeiras / Civit</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Modo de Triangulação RF</label>
+            <select id="torre-modo-rf" class="w-full bg-slate-950 border border-slate-700 rounded p-2">
+              <option value="3_erbs_ta">3 ERBs + Timing Advance (CEP95 ~50–110m)</option>
+              <option value="2_erbs">2 ERBs RSRP + Azimute (CEP95 ~150–280m)</option>
+              <option value="1_erb_ta">1 ERB Setor + TA (CEP95 ~300–550m)</option>
+            </select>
+          </div>
         </div>
         <div>
           <label class="block text-slate-400 mb-1">Consumo de Dados na Sessão (MB)</label>
           <input type="number" id="torre-mb" value="45" min="0" step="0.1" class="w-full bg-slate-950 border border-slate-700 rounded p-2" />
         </div>
-        <div class="flex justify-end gap-2 pt-3">
+        <div class="flex justify-end gap-2 pt-2">
           <button type="button" data-acao="fechar-modais" class="px-3 py-2 bg-slate-800 rounded">Cancelar</button>
           <button type="submit" class="px-4 py-2 bg-indigo-600 font-semibold rounded text-white">Transmitir Sinal ERB</button>
         </div>
@@ -373,8 +385,12 @@
 
     let usuarioAtual = null;
     let chipsData = [];
+    let torresCatalogo = [];
+    let torresPorId = {};
+    let chipSelecionadoTri = null;
     let map = null;
     let markersLayer = null;
+    let triangulacaoLayer = null;
 
     if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
       document.getElementById("demo-local-box").classList.remove("hidden");
@@ -437,12 +453,76 @@
             attribution: "&copy; OpenStreetMap"
           }).addTo(map);
           markersLayer = L.layerGroup().addTo(map);
+          triangulacaoLayer = L.layerGroup().addTo(map);
         } else {
           mapEl.classList.add("map-offline");
           mapEl.textContent = "Mapa indisponível offline (OpenStreetMap/Leaflet não carregado). A telemetria continua funcionando normalmente.";
         }
       }
+      await carregarTorresCatalogo();
       await carregarDados();
+    }
+
+    async function carregarTorresCatalogo() {
+      try {
+        const r = await apiFetch("/api/torres");
+        if (!r.ok) return;
+        const d = await r.json();
+        torresCatalogo = d.torres || [];
+        torresPorId = {};
+        torresCatalogo.forEach((t) => { torresPorId[t.cell_id] = t; });
+        const sel = document.getElementById("torre-cell");
+        if (sel && torresCatalogo.length) {
+          sel.innerHTML = torresCatalogo
+            .map((t) => `<option value="${esc(t.cell_id)}">${esc(t.cell_id)} — ${esc(t.local)} (${esc(t.tecnologia)})</option>`)
+            .join("");
+        }
+      } catch { /* fallback */ }
+    }
+
+    function parseAncoras(c) {
+      try {
+        return c.torres_triangulacao_json ? JSON.parse(c.torres_triangulacao_json) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function desenharTriangulacaoChip(c, centralizar = true) {
+      if (!triangulacaoLayer || typeof L === "undefined" || c.latitude == null || c.longitude == null) return;
+      chipSelecionadoTri = c.iccid;
+      triangulacaoLayer.clearLayers();
+      const ancoras = parseAncoras(c);
+      ancoras.forEach((a, idx) => {
+        if (a.lat == null || a.lng == null) return;
+        if (a.distancia_m) {
+          L.circle([a.lat, a.lng], {
+            radius: a.distancia_m,
+            color: idx === 0 ? "#34d399" : "#38bdf8",
+            weight: 1,
+            dashArray: "4 4",
+            fillOpacity: 0.03
+          }).addTo(triangulacaoLayer);
+        }
+        L.polyline([[a.lat, a.lng], [c.latitude, c.longitude]], {
+          color: idx === 0 ? "#34d399" : "#a78bfa",
+          weight: idx === 0 ? 2.2 : 1.5,
+          dashArray: "5 5",
+          opacity: 0.85
+        }).addTo(triangulacaoLayer);
+
+        const towerMarker = L.circleMarker([a.lat, a.lng], {
+          radius: 6, fillColor: "#a78bfa", color: "#fff", weight: 1.5, fillOpacity: 0.95
+        });
+        const det = [
+          a.rsrp_dbm != null ? `RSRP: ${a.rsrp_dbm} dBm` : null,
+          a.timing_advance != null ? `TA: ${a.timing_advance}` : null,
+          `d est.: ${Number(a.distancia_m)} m`
+        ].filter(Boolean).join(" • ");
+        towerMarker.bindPopup(`<b>📡 ${esc(a.cell_id)}</b><br/>${esc(a.local || "")}<br/>${esc(det)}`);
+        towerMarker.addTo(triangulacaoLayer);
+      });
+      if (centralizar && map) map.setView([c.latitude, c.longitude], 14);
     }
 
     async function carregarDados() {
@@ -482,24 +562,46 @@
 
       if (markersLayer && typeof L !== "undefined") {
         markersLayer.clearLayers();
-        chipsData.filter((c) => c.latitude != null && c.longitude != null).forEach((c) => {
+        const ativosComPos = chipsData.filter((c) => c.latitude != null && c.longitude != null);
+        ativosComPos.forEach((c) => {
           const cor = (c.alerta_divergencia || c.status === "BLOQUEADO")
             ? "#f43f5e"
             : (c.tipo_dispositivo === "POS" ? "#fbbf24" : "#38bdf8");
+
+          if (c.raio_incerteza_m) {
+            L.circle([c.latitude, c.longitude], {
+              radius: c.raio_incerteza_m,
+              color: cor,
+              weight: 1,
+              fillColor: cor,
+              fillOpacity: 0.10
+            }).addTo(markersLayer);
+          }
+
           const marker = L.circleMarker([c.latitude, c.longitude], {
             radius: 9, fillColor: cor, color: "#fff", weight: 2, fillOpacity: 0.92
           });
           const labelTipo = c.tipo_dispositivo === "POS" ? "💳 Maquininha POS" : "📱 Celular";
+          const ancoras = parseAncoras(c);
+          const resumoAncoras = ancoras.length
+            ? `<div style="margin-top:4px;font-size:11px;color:#334155"><b>Âncoras (${ancoras.length}):</b><br/>${ancoras.map((a) => `• ${esc(a.cell_id)}: ${Number(a.distancia_m)}m${a.rsrp_dbm != null ? ` (${a.rsrp_dbm} dBm)` : ""}${a.timing_advance != null ? ` [TA ${a.timing_advance}]` : ""}`).join("<br/>")}</div>`
+            : "";
           marker.bindPopup(`
             <b>${esc(labelTipo)} (Score ${Number(c.score_confianca)}%)</b><br/>
             Hardware: ${esc(c.modelo_hardware)}<br/>
             ICCID: ${esc(c.iccid)}<br/>
-            Torre: ${esc(c.cell_id)} (${esc(c.endereco_torre)})<br/>
+            Método: ${esc(c.metodo_localizacao || "ERB Única")}<br/>
+            Precisão CEP95: <b>±${c.raio_incerteza_m != null ? Number(c.raio_incerteza_m) : "—"} m</b>${c.gdop != null ? ` • GDOP ${Number(c.gdop)}` : ""}<br/>
+            ${resumoAncoras}
             ${c.alerta_divergencia ? `<span style="color:#e11d48"><b>⚠️ ${esc(c.motivo_alerta)}</b></span><br/>` : ""}
             Consumo: ${Number(c.consumo_mb)} / ${Number(c.franquia_mb)} MB
           `);
+          marker.on("click", () => desenharTriangulacaoChip(c, false));
           markersLayer.addLayer(marker);
         });
+        const foco = ativosComPos.find((c) => c.iccid === chipSelecionadoTri) || ativosComPos[0];
+        if (foco) desenharTriangulacaoChip(foco, false);
+        else if (triangulacaoLayer) triangulacaoLayer.clearLayers();
       }
 
       renderizarTabela();
@@ -564,6 +666,8 @@
             <td class="p-3">
               <div class="text-slate-200">${esc(c.endereco_torre)}</div>
               ${c.cell_id ? `<div class="text-[10px] text-slate-500 font-mono">LAC ${esc(c.lac)} | ${esc(c.cell_id)}</div>` : ""}
+              ${c.raio_incerteza_m != null ? `<div class="text-[10px] text-emerald-400 font-mono mt-0.5">CEP95 ±${Number(c.raio_incerteza_m)}m${c.gdop != null ? ` • GDOP ${Number(c.gdop)}` : ""}</div>` : ""}
+              ${c.metodo_localizacao ? `<div class="text-[10px] text-slate-400">${esc(c.metodo_localizacao)}</div>` : ""}
               ${c.alerta_divergencia ? `<div class="mt-1 text-[10px] text-rose-400 font-semibold">⚠️ ${esc(c.motivo_alerta)}</div>` : ""}
             </td>
             <td class="p-3 w-36">
@@ -575,6 +679,7 @@
               </div>
             </td>
             <td class="p-3 space-y-1">
+              ${c.latitude != null ? `<button type="button" data-acao="focar-triangulacao" data-iccid="${iccidEsc}" class="block w-full text-center text-[11px] bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded text-violet-300">🎯 Triangulação</button>` : ""}
               <button type="button" data-acao="timeline" data-iccid="${iccidEsc}" class="block w-full text-center text-[11px] bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded text-sky-300">Histórico</button>
               ${acoesEscrita}
             </td>
@@ -949,6 +1054,12 @@
         window.URL.revokeObjectURL(url);
       } else if (acao === "timeline" && iccid) {
         await verTimeline(iccid);
+      } else if (acao === "focar-triangulacao" && iccid) {
+        const chip = chipsData.find((c) => c.iccid === iccid);
+        if (chip) {
+          desenharTriangulacaoChip(chip, true);
+          document.getElementById("map").scrollIntoView({ behavior: "smooth", block: "center" });
+        }
       } else if (acao === "recolher" && iccid) {
         await apiFetch(`/api/chips/${encodeURIComponent(iccid)}/devolver-estoque`, { method: "PUT" });
         await carregarDados();
@@ -1080,16 +1191,78 @@
       await carregarDados();
     });
 
+    function distanciaHaversineJS(lat1, lng1, lat2, lng2) {
+      const R = 6371008.8;
+      const r1 = lat1 * Math.PI / 180, r2 = lat2 * Math.PI / 180;
+      const dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(r1) * Math.cos(r2) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+    }
+
+    function estimarRsrpJS(distM, freqMhz = 1800, hb = 35) {
+      const d = Math.max(25, distM);
+      let pl;
+      if (freqMhz > 2700) {
+        pl = 13.54 + 39.08 * Math.log10(d) + 20 * Math.log10(freqMhz / 1000);
+      } else {
+        const logF = Math.log10(Math.max(150, freqMhz));
+        const logHb = Math.log10(Math.max(10, Math.min(200, hb)));
+        const ahr = (1.1 * logF - 0.7) * 1.5 - (1.56 * logF - 0.8);
+        const A = freqMhz < 1500
+          ? 69.55 + 26.16 * logF - 13.82 * logHb - ahr
+          : 46.3 + 33.9 * logF - 13.82 * logHb - ahr + 3.0;
+        const B = 44.9 - 6.55 * logHb;
+        pl = A + B * Math.log10(d / 1000);
+      }
+      return Number((28.2 - pl).toFixed(2));
+    }
+
     document.getElementById("form-torre").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const iccid = document.getElementById("torre-iccid").value;
       const [imei, apn, trocas] = document.getElementById("torre-imei").value.split("|");
+      const cellId = document.getElementById("torre-cell").value;
+      const modoRf = document.getElementById("torre-modo-rf").value;
+      const t = torresPorId[cellId];
+
+      let rsrpSrv = null, taSrv = null, tecSrv = "4G_LTE", vizinhasPayload = [];
+      if (t) {
+        tecSrv = t.tecnologia || "4G_LTE";
+        const azRad = ((t.azimute_graus ?? 90) * Math.PI) / 180;
+        const ueDist = 480;
+        const R = 6371008.8;
+        const ueLat = t.lat + (ueDist * Math.cos(azRad) / R) * (180 / Math.PI);
+        const ueLng = t.lng + (ueDist * Math.sin(azRad) / (R * Math.cos(t.lat * Math.PI / 180))) * (180 / Math.PI);
+        const dSrv = distanciaHaversineJS(t.lat, t.lng, ueLat, ueLng);
+        rsrpSrv = estimarRsrpJS(dSrv, t.freq_mhz, t.altura_m);
+        if (modoRf === "3_erbs_ta" || modoRf === "1_erb_ta") {
+          const passo = tecSrv === "5G_NR" ? 39.0625 : (tecSrv === "2G_GSM" ? 553.5 : 78.125);
+          taSrv = Math.max(0, Math.floor(dSrv / passo));
+        }
+        const qtdViz = modoRf === "3_erbs_ta" ? 2 : (modoRf === "2_erbs" ? 1 : 0);
+        (t.vizinhas || []).slice(0, qtdViz).forEach((vcid) => {
+          const tv = torresPorId[vcid];
+          if (!tv) return;
+          const dv = distanciaHaversineJS(tv.lat, tv.lng, ueLat, ueLng);
+          vizinhasPayload.push({
+            cell_id: vcid,
+            rsrp_dbm: estimarRsrpJS(dv, tv.freq_mhz, tv.altura_m),
+            tecnologia: tv.tecnologia || "4G_LTE"
+          });
+        });
+      }
+
       const body = {
-        iccid: document.getElementById("torre-iccid").value,
+        iccid,
         imei,
         apn,
-        cell_id: document.getElementById("torre-cell").value,
+        cell_id: cellId,
         trocas_torre_1h: parseInt(trocas, 10),
-        consumo_adicional_mb: parseFloat(document.getElementById("torre-mb").value)
+        consumo_adicional_mb: parseFloat(document.getElementById("torre-mb").value),
+        rsrp_dbm: rsrpSrv,
+        timing_advance: taSrv,
+        tecnologia: tecSrv,
+        erbs_vizinhas: vizinhasPayload
       };
       const res = await apiFetch("/api/telemetria/sinal-torre", {
         method: "POST",
@@ -1098,7 +1271,11 @@
       });
       const data = await res.json();
       alert(data.mensagem || data.detail);
-      if (res.ok) { fecharModais(); await carregarDados(); }
+      if (res.ok) {
+        chipSelecionadoTri = iccid;
+        fecharModais();
+        await carregarDados();
+      }
     });
 
     document.getElementById("form-usuario").addEventListener("submit", async (e) => {

@@ -9,7 +9,11 @@ Sistema web/desktop (FastAPI + SQLAlchemy + JWT/Cookie HttpOnly) para controle d
   - **Câmera local / Webcam / Celular:** decodificação 100% offline via `@zxing/library` embutido em `/static/vendor/zxing.min.js` + `BarcodeDetector` nativo (suporta Code 128, ITF, Code 39, EAN-13, QR Code, DataMatrix e PDF417), seletor de câmera, lanterna (quando suportada) e leitura de foto/imagem.
   - **Leitor Físico USB / Bluetooth (Pistola Laser HID):** captura automática de rajadas de leitura + campo dedicado no modal do scanner.
   - **Modo Unitário e Modo Contínuo (Almoxarifado):** no modo contínuo, cada chip bipado é decodificado via `GET /api/chips/decodificar-iccid` (com detecção automática de operadora pelo prefixo `8955xx` e validação Luhn) e cadastrado imediatamente no estoque sem precisar digitar o número da linha.
-- **Arquitetura modular (`app/`):** separação limpa entre `config.py`, `database.py`, `models.py`, `auth.py`, `schemas.py`, `telemetria.py` e `api.py`.
+- **Triangulação RF Híbrida 3GPP (`app/triangulacao.py`):**
+  - Substitui a aproximação simples por torre única por um motor de **Multilateração WNLS (Levenberg-Marquardt)** sobre plano tangente local (ENU).
+  - Inversão de perda de percurso adaptada à frequência (**Okumura-Hata** `<1500 MHz`, **COST-231 Hata** `1500–2700 MHz` e **3GPP TR 38.901 UMa** `>2700 MHz`), fundida por variância mínima com **Timing Advance** (`5G NR 39,0625 m`, `4G LTE 78,125 m`, `2G GSM 553,5 m`) e **azimute setorial** das ERBs.
+  - Calcula e exibe no mapa **GDOP**, raio de incerteza **CEP95** e raios de alcance para as ERBs âncora.
+- **Arquitetura modular (`app/`):** separação limpa entre `config.py`, `database.py`, `models.py`, `auth.py`, `schemas.py`, `telemetria.py`, `triangulacao.py` e `api.py`.
 - **Segurança reforçada:**
   - Sessão via cookie `HttpOnly` (`SameSite=Lax`) além de suporte a Bearer JWT.
   - Remoção de senha hardcoded no `render.yaml` (`generateValue: true`) e chave JWT efêmera se `SECRET_KEY` não for definida.

@@ -39,6 +39,17 @@ class ChipStatusUpdate(BaseModel):
     motivo: Optional[str] = Field(None, max_length=180)
 
 
+class MedicaoERBVizinha(BaseModel):
+    cell_id: str = Field(..., min_length=3, max_length=30)
+    rsrp_dbm: float = Field(..., ge=-140, le=-40)
+    timing_advance: Optional[int] = Field(None, ge=0, le=3846)
+    tecnologia: Literal["5G_NR", "4G_LTE", "2G_GSM"] = "4G_LTE"
+    azimute_graus: Optional[float] = Field(None, ge=0, le=360)
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+    local_torre: Optional[str] = Field(None, max_length=120)
+
+
 class TelemetriaIngestao(BaseModel):
     iccid: str = Field(..., min_length=19, max_length=20)
     imei: str = Field(..., min_length=8, max_length=16)
@@ -49,6 +60,11 @@ class TelemetriaIngestao(BaseModel):
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
     local_torre: Optional[str] = Field(None, max_length=120)
+    rsrp_dbm: Optional[float] = Field(None, ge=-140, le=-40)
+    timing_advance: Optional[int] = Field(None, ge=0, le=3846)
+    tecnologia: Literal["5G_NR", "4G_LTE", "2G_GSM"] = "4G_LTE"
+    azimute_graus: Optional[float] = Field(None, ge=0, le=360)
+    erbs_vizinhas: list[MedicaoERBVizinha] = Field(default_factory=list, max_length=6)
 
     @field_validator("imei")
     @classmethod

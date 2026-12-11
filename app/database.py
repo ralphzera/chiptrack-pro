@@ -29,10 +29,19 @@ def ensure_schema():
     from . import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
     if engine.dialect.name == "sqlite":
+        extras = {
+            "imei_anterior": "VARCHAR(16)",
+            "raio_incerteza_m": "FLOAT",
+            "metodo_localizacao": "VARCHAR(90)",
+            "gdop": "FLOAT",
+            "torres_triangulacao_json": "VARCHAR(2000)",
+        }
         with engine.begin() as conn:
             cols = {row[1] for row in conn.execute(text("PRAGMA table_info(chips)")).fetchall()}
-            if cols and "imei_anterior" not in cols:
-                conn.execute(text("ALTER TABLE chips ADD COLUMN imei_anterior VARCHAR(16)"))
+            if cols:
+                for col, sql_type in extras.items():
+                    if col not in cols:
+                        conn.execute(text(f"ALTER TABLE chips ADD COLUMN {col} {sql_type}"))
 
 
 def get_db():
