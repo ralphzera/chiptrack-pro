@@ -5,6 +5,10 @@ Sistema web/desktop (FastAPI + SQLAlchemy + JWT/Cookie HttpOnly) para controle d
 > **Nota sobre o modo de demonstração:** os eventos de torre (`POST /api/telemetria/sinal-torre`) funcionam tanto com o simulador embutido no painel quanto com payloads externos (incluindo coordenadas customizadas de ERB).
 
 ## Melhorias da v2.0
+- **Scanner Local de Código de Barras (Hardware Local):**
+  - **Câmera local / Webcam / Celular:** decodificação 100% offline via `@zxing/library` embutido em `/static/vendor/zxing.min.js` + `BarcodeDetector` nativo (suporta Code 128, ITF, Code 39, EAN-13, QR Code, DataMatrix e PDF417), seletor de câmera, lanterna (quando suportada) e leitura de foto/imagem.
+  - **Leitor Físico USB / Bluetooth (Pistola Laser HID):** captura automática de rajadas de leitura + campo dedicado no modal do scanner.
+  - **Modo Unitário e Modo Contínuo (Almoxarifado):** no modo contínuo, cada chip bipado é decodificado via `GET /api/chips/decodificar-iccid` (com detecção automática de operadora pelo prefixo `8955xx` e validação Luhn) e cadastrado imediatamente no estoque sem precisar digitar o número da linha.
 - **Arquitetura modular (`app/`):** separação limpa entre `config.py`, `database.py`, `models.py`, `auth.py`, `schemas.py`, `telemetria.py` e `api.py`.
 - **Segurança reforçada:**
   - Sessão via cookie `HttpOnly` (`SameSite=Lax`) além de suporte a Bearer JWT.

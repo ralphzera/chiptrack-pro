@@ -8,9 +8,16 @@ from pydantic import BaseModel, Field, field_validator
 
 class ChipCreate(BaseModel):
     iccid: str = Field(..., min_length=19, max_length=20)
-    numero_linha: str = Field(..., min_length=8, max_length=25)
+    numero_linha: str = Field("A definir (Estoque)", min_length=8, max_length=25)
     operadora: str = Field(..., min_length=2, max_length=40)
     franquia_mb: float = Field(1024.0, gt=0, le=1048576)
+
+    @field_validator("numero_linha", mode="before")
+    @classmethod
+    def normalizar_numero_linha(cls, v: Optional[str]) -> str:
+        if v is None or not str(v).strip():
+            return "A definir (Estoque)"
+        return str(v).strip()
 
     @field_validator("iccid")
     @classmethod

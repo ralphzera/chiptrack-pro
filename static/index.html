@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/vendor/zxing.min.js"></script>
   <style>
     /* Fallback CSS offline caso o CDN Tailwind/Leaflet não carregue */
     :root { color-scheme: dark; }
@@ -20,6 +21,10 @@
     input, select, textarea { background: #020617; color: #f1f5f9; border: 1px solid #334155; border-radius: 0.45rem; padding: 0.45rem 0.6rem; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
     .map-offline { display: flex; align-items: center; justify-content: center; text-align: center; background: #0f172a; border: 1px dashed #334155; color: #94a3b8; font-size: 0.8rem; padding: 1rem; }
+    .scanner-box { position: relative; background: #020617; border: 1px solid #334155; border-radius: 0.75rem; overflow: hidden; height: 230px; display: flex; align-items: center; justify-content: center; }
+    .scanner-box video { width: 100%; height: 100%; object-fit: cover; }
+    .scanner-guide { position: absolute; left: 8%; right: 8%; top: 32%; bottom: 32%; border: 2px solid #34d399; border-radius: 0.5rem; box-shadow: 0 0 0 999px rgba(2, 6, 23, 0.48); pointer-events: none; }
+    .scanner-line { position: absolute; left: 10%; right: 10%; top: 50%; height: 2px; background: rgba(52, 211, 153, 0.85); pointer-events: none; }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
@@ -62,6 +67,7 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <span id="user-badge" class="text-xs text-slate-300 bg-slate-800 px-3 py-1.5 rounded-lg"></span>
+        <button type="button" data-acao="abrir-scanner" class="acao-escrita bg-emerald-700 hover:bg-emerald-600 text-xs font-semibold px-3 py-2 rounded-lg text-white">📷 Scanner Hardware</button>
         <button type="button" data-acao="abrir-cadastro" class="acao-escrita bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold px-3 py-2 rounded-lg text-white">+ Cadastrar ICCID</button>
         <button type="button" data-acao="abrir-lote" class="acao-escrita bg-teal-700 hover:bg-teal-600 text-xs font-semibold px-3 py-2 rounded-lg text-white">📥 Importar Lote</button>
         <button type="button" data-acao="abrir-torre" class="acao-escrita bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold px-3 py-2 rounded-lg text-white">📡 Simular ERB</button>
@@ -163,15 +169,19 @@
   <div id="modal-cadastro" class="modal-backdrop hidden">
     <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-md">
       <h3 class="font-bold text-base mb-1">Cadastrar Chip pelo Código de Barras</h3>
-      <p class="text-xs text-slate-400 mb-4">Digite os 19 ou 20 dígitos impressos no cartão SIM (ICCID).</p>
+      <p class="text-xs text-slate-400 mb-4">Digite, bipe com leitor USB ou escaneie pela câmera os 19–20 dígitos do SIM (ICCID).</p>
       <form id="form-cadastro" class="space-y-3 text-xs">
         <div>
           <label class="block text-slate-400 mb-1">ICCID (19 a 20 números)</label>
-          <input type="text" id="cad-iccid" maxlength="20" placeholder="Ex: 8955061020004819299" required class="w-full bg-slate-950 border border-slate-700 rounded p-2 font-mono" />
+          <div class="flex gap-2">
+            <input type="text" id="cad-iccid" maxlength="20" placeholder="Ex: 8955061020004819299" required class="w-full bg-slate-950 border border-slate-700 rounded p-2 font-mono" />
+            <button type="button" data-acao="escanear-unitario" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 rounded font-semibold text-white whitespace-nowrap">📷 Escanear</button>
+          </div>
+          <p id="cad-iccid-info" class="text-[11px] text-slate-400 mt-1 hidden"></p>
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">Número da Linha (MSISDN)</label>
-          <input type="text" id="cad-linha" placeholder="(27) 99999-0000" required class="w-full bg-slate-950 border border-slate-700 rounded p-2" />
+          <label class="block text-slate-400 mb-1">Número da Linha (MSISDN — opcional no estoque)</label>
+          <input type="text" id="cad-linha" placeholder="(27) 99999-0000 ou deixe vazio p/ 'A definir'" class="w-full bg-slate-950 border border-slate-700 rounded p-2" />
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -190,6 +200,67 @@
           <button type="submit" class="px-4 py-2 bg-emerald-600 font-semibold rounded text-white">Salvar no Estoque</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL SCANNER LOCAL (CÂMERA + LEITOR FÍSICO USB/BLUETOOTH) -->
+  <div id="modal-scanner" class="modal-backdrop hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-2xl space-y-3">
+      <div class="flex justify-between items-start gap-3">
+        <div>
+          <h3 class="font-bold text-base">Scanner Local de Código de Barras (ICCID)</h3>
+          <p class="text-xs text-slate-400">Usa a câmera do dispositivo (offline) ou leitor físico USB/Bluetooth (pistola laser).</p>
+        </div>
+        <button type="button" data-acao="fechar-modais" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs bg-slate-950 border border-slate-800 p-3 rounded-lg">
+        <div>
+          <label class="block text-slate-400 mb-1">Modo de Operação</label>
+          <select id="scanner-modo" class="w-full bg-slate-900 border border-slate-700 rounded p-1.5">
+            <option value="unitario">Unitário (preencher formulário e revisar)</option>
+            <option value="continuo">Contínuo / Almoxarifado (salva direto no estoque)</option>
+          </select>
+        </div>
+        <div id="scanner-padrao-op-box">
+          <label class="block text-slate-400 mb-1">Operadora padrão (se não identificada)</label>
+          <select id="scanner-operadora-padrao" class="w-full bg-slate-900 border border-slate-700 rounded p-1.5">
+            <option>Vivo</option><option>Claro</option><option>TIM</option><option>Arqia M2M</option>
+          </select>
+        </div>
+        <div id="scanner-padrao-fr-box">
+          <label class="block text-slate-400 mb-1">Franquia padrão (MB)</label>
+          <input type="number" id="scanner-franquia-padrao" value="1024" min="1" class="w-full bg-slate-900 border border-slate-700 rounded p-1.5" />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <select id="scanner-camera" class="flex-1 min-w-[180px] bg-slate-950 border border-slate-700 rounded p-1.5"></select>
+        <button type="button" data-acao="iniciar-camera" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 font-semibold rounded text-white">▶ Iniciar Câmera</button>
+        <button type="button" id="btn-lanterna" data-acao="alternar-lanterna" class="hidden px-3 py-1.5 bg-amber-600 hover:bg-amber-500 font-semibold rounded text-white">🔦 Lanterna</button>
+        <button type="button" data-acao="escolher-imagem-scanner" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-slate-200">📁 Ler Foto/Imagem</button>
+        <input type="file" id="scanner-file" accept="image/*" capture="environment" class="hidden" />
+      </div>
+
+      <div class="scanner-box">
+        <video id="scanner-video" autoplay playsinline muted></video>
+        <div class="scanner-guide"></div>
+        <div class="scanner-line"></div>
+      </div>
+      <canvas id="scanner-canvas" class="hidden"></canvas>
+      <p id="scanner-status" class="text-[11px] text-slate-300">Pronto: clique em "Iniciar Câmera", envie uma foto ou bipe com o leitor físico USB abaixo.</p>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2 text-xs">
+        <label class="block text-emerald-400 font-semibold">Leitor Físico USB / Bluetooth (Pistola Laser HID)</label>
+        <input type="text" id="scanner-hid-input" placeholder="Bipe o código de barras aqui (ou em qualquer lugar da tela) + Enter..." class="w-full bg-slate-900 border border-emerald-500/40 rounded p-2 font-mono text-xs" />
+      </div>
+
+      <div class="space-y-1">
+        <p class="text-[11px] text-slate-400 font-semibold uppercase">Leituras nesta sessão</p>
+        <div id="scanner-historico-sessao" class="max-h-28 overflow-y-auto space-y-1 text-xs bg-slate-950 border border-slate-800 rounded p-2 text-slate-400">
+          Nenhuma leitura ainda.
+        </div>
+      </div>
     </div>
   </div>
 
@@ -511,11 +582,304 @@
       el.classList.add("flex");
     }
     function fecharModais() {
-      ["modal-cadastro", "modal-lote", "modal-torre", "modal-timeline", "modal-usuarios"].forEach((id) => {
+      pararCameraScanner();
+      ["modal-cadastro", "modal-scanner", "modal-lote", "modal-torre", "modal-timeline", "modal-usuarios"].forEach((id) => {
         const el = document.getElementById(id);
         el.classList.add("hidden");
         el.classList.remove("flex");
       });
+    }
+
+    /* ---------------------------------------------------------------- Scanner Local (Câmera + HID) */
+    let scannerStream = null;
+    let scannerTimer = null;
+    let scannerDecodificando = false;
+    let lanternaAtiva = false;
+    let audioCtx = null;
+    const ultimosLidos = new Map();
+    const sessaoScannerLogs = [];
+
+    function beepScanner(sucesso = true) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = sucesso ? 880 : 240;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + (sucesso ? 0.09 : 0.18));
+      } catch { /* áudio indisponível */ }
+    }
+
+    function criarLeitorZXing() {
+      if (!window.ZXing) return null;
+      const hints = new Map();
+      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+        ZXing.BarcodeFormat.CODE_128,
+        ZXing.BarcodeFormat.ITF,
+        ZXing.BarcodeFormat.CODE_39,
+        ZXing.BarcodeFormat.EAN_13,
+        ZXing.BarcodeFormat.QR_CODE,
+        ZXing.BarcodeFormat.DATA_MATRIX,
+        ZXing.BarcodeFormat.PDF_417,
+      ]);
+      const reader = new ZXing.MultiFormatReader();
+      reader.setHints(hints);
+      return reader;
+    }
+
+    const zxingReader = criarLeitorZXing();
+    const nativeDetector = ("BarcodeDetector" in window)
+      ? new window.BarcodeDetector({ formats: ["code_128", "itf", "code_39", "ean_13", "qr_code", "data_matrix", "pdf417"] })
+      : null;
+
+    function extrairCodigoDoCanvas(canvas) {
+      if (!zxingReader || !window.ZXing) return null;
+      const src = new ZXing.HTMLCanvasElementLuminanceSource(canvas);
+      try {
+        const bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(src));
+        return zxingReader.decode(bmp).getText();
+      } catch {
+        try {
+          const bmp2 = new ZXing.BinaryBitmap(new ZXing.GlobalHistogramBinarizer(src));
+          return zxingReader.decode(bmp2).getText();
+        } catch {
+          return null;
+        }
+      }
+    }
+
+    async function decodificarFrameCanvas(canvas, fullW, fullH, drawFn) {
+      // 1. Tenta BarcodeDetector nativo (hardware/OS)
+      if (nativeDetector) {
+        try {
+          const codes = await nativeDetector.detect(canvas);
+          if (codes && codes.length && codes[0].rawValue) return codes[0].rawValue;
+        } catch { /* fallback ZXing */ }
+      }
+      // 2. Tenta faixa central horizontal (ideal para código 1D de chip SIM)
+      const stripCanvas = document.getElementById("scanner-canvas");
+      const sy = Math.floor(fullH * 0.25);
+      const sh = Math.max(80, Math.floor(fullH * 0.5));
+      stripCanvas.width = fullW;
+      stripCanvas.height = sh;
+      const sctx = stripCanvas.getContext("2d", { willReadFrequently: true });
+      drawFn(sctx, 0, sy, fullW, sh, 0, 0, fullW, sh);
+      const hitFaixa = extrairCodigoDoCanvas(stripCanvas);
+      if (hitFaixa) return hitFaixa;
+
+      // 3. Tenta quadro completo (ideal para QR Code / DataMatrix)
+      stripCanvas.width = fullW;
+      stripCanvas.height = fullH;
+      drawFn(sctx, 0, 0, fullW, fullH, 0, 0, fullW, fullH);
+      return extrairCodigoDoCanvas(stripCanvas);
+    }
+
+    async function listarCameras() {
+      const sel = document.getElementById("scanner-camera");
+      if (!navigator.mediaDevices?.enumerateDevices) {
+        sel.innerHTML = `<option value="">Câmera indisponível neste navegador</option>`;
+        return;
+      }
+      try {
+        const devs = await navigator.mediaDevices.enumerateDevices();
+        const cams = devs.filter((d) => d.kind === "videoinput");
+        if (!cams.length) {
+          sel.innerHTML = `<option value="">Nenhuma câmera detectada</option>`;
+          return;
+        }
+        const atual = sel.value;
+        sel.innerHTML = cams.map((c, idx) => `<option value="${esc(c.deviceId)}">${esc(c.label || `Câmera ${idx + 1}`)}</option>`).join("");
+        if (atual && cams.some((c) => c.deviceId === atual)) sel.value = atual;
+      } catch {
+        sel.innerHTML = `<option value="">Permita o uso da câmera</option>`;
+      }
+    }
+
+    function pararCameraScanner() {
+      if (scannerTimer) { clearInterval(scannerTimer); scannerTimer = null; }
+      scannerDecodificando = false;
+      lanternaAtiva = false;
+      document.getElementById("btn-lanterna").classList.add("hidden");
+      if (scannerStream) {
+        scannerStream.getTracks().forEach((t) => t.stop());
+        scannerStream = null;
+      }
+      const video = document.getElementById("scanner-video");
+      if (video) video.srcObject = null;
+    }
+
+    async function iniciarCameraScanner() {
+      const statusEl = document.getElementById("scanner-status");
+      if (!navigator.mediaDevices?.getUserMedia) {
+        statusEl.textContent = "Este navegador não suporta captura por câmera (use leitor USB ou foto).";
+        return;
+      }
+      pararCameraScanner();
+      const deviceId = document.getElementById("scanner-camera").value;
+      const videoConstraints = deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
+
+      try {
+        statusEl.textContent = "Iniciando câmera local...";
+        scannerStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+        const video = document.getElementById("scanner-video");
+        video.srcObject = scannerStream;
+        await video.play();
+        await listarCameras();
+
+        const track = scannerStream.getVideoTracks()[0];
+        const caps = track?.getCapabilities ? track.getCapabilities() : {};
+        document.getElementById("btn-lanterna").classList.toggle("hidden", !caps.torch);
+        statusEl.textContent = "Câmera ativa — aponte o código de barras do cartão SIM para a guia verde.";
+
+        const tempCanvas = document.createElement("canvas");
+        scannerTimer = setInterval(async () => {
+          if (scannerDecodificando || video.readyState < 2 || !video.videoWidth) return;
+          scannerDecodificando = true;
+          try {
+            tempCanvas.width = video.videoWidth;
+            tempCanvas.height = video.videoHeight;
+            tempCanvas.getContext("2d", { willReadFrequently: true }).drawImage(video, 0, 0);
+            const bruto = await decodificarFrameCanvas(
+              tempCanvas,
+              video.videoWidth,
+              video.videoHeight,
+              (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => ctx.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh),
+            );
+            if (bruto) await processarLeituraCodigo(bruto, "Câmera");
+          } finally {
+            scannerDecodificando = false;
+          }
+        }, 180);
+      } catch (err) {
+        statusEl.textContent = `Não foi possível acessar a câmera (${err.message}). Use o leitor USB ou "Ler Foto/Imagem".`;
+      }
+    }
+
+    async function alternarLanternaScanner() {
+      if (!scannerStream) return;
+      const track = scannerStream.getVideoTracks()[0];
+      if (!track?.applyConstraints) return;
+      lanternaAtiva = !lanternaAtiva;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: lanternaAtiva }] });
+      } catch {
+        lanternaAtiva = false;
+      }
+    }
+
+    function registrarLogSessaoScanner(msg, ok = true) {
+      sessaoScannerLogs.unshift({ msg, ok, hora: new Date().toLocaleTimeString() });
+      document.getElementById("scanner-historico-sessao").innerHTML = sessaoScannerLogs.slice(0, 30).map((it) => `
+        <div class="${it.ok ? "text-emerald-300" : "text-amber-300"} flex justify-between gap-2">
+          <span>${esc(it.msg)}</span>
+          <span class="text-slate-500 shrink-0">${esc(it.hora)}</span>
+        </div>
+      `).join("");
+    }
+
+    async function atualizarInfoIccidCadastro(raw) {
+      const infoEl = document.getElementById("cad-iccid-info");
+      const limpo = String(raw || "").replace(/\D/g, "");
+      if (limpo.length < 19 || limpo.length > 20) {
+        infoEl.classList.add("hidden");
+        return;
+      }
+      try {
+        const res = await apiFetch(`/api/chips/decodificar-iccid?codigo=${encodeURIComponent(limpo)}`);
+        if (!res.ok) return;
+        const d = await res.json();
+        if (d.operadora_sugerida) {
+          const sel = document.getElementById("cad-operadora");
+          if ([...sel.options].some((o) => o.value === d.operadora_sugerida)) sel.value = d.operadora_sugerida;
+        }
+        infoEl.textContent = `${d.operadora_sugerida ? `Operadora detectada: ${d.operadora_sugerida}` : "Operadora não inferida"} • Luhn: ${d.luhn_valido ? "válido" : "atenção"}${d.ja_cadastrado ? " • ⚠️ Já cadastrado!" : ""}`;
+        infoEl.className = `text-[11px] mt-1 ${d.ja_cadastrado ? "text-amber-400" : "text-emerald-400"}`;
+        infoEl.classList.remove("hidden");
+      } catch { /* ignora */ }
+    }
+
+    async function processarLeituraCodigo(bruto, origem = "Scanner") {
+      const texto = String(bruto || "").trim();
+      if (!texto) return;
+      const agora = Date.now();
+      if (ultimosLidos.get(texto) && (agora - ultimosLidos.get(texto) < 2500)) return;
+      ultimosLidos.set(texto, agora);
+
+      const statusEl = document.getElementById("scanner-status");
+      const res = await apiFetch(`/api/chips/decodificar-iccid?codigo=${encodeURIComponent(texto)}`);
+      const info = await res.json();
+      if (!res.ok) {
+        beepScanner(false);
+        statusEl.textContent = `${origem}: ${info.detail || "código sem ICCID válido (19-20 dígitos)"}`;
+        registrarLogSessaoScanner(`⚠️ Ignorado (${origem}): "${texto.slice(0, 32)}" — sem ICCID válido`, false);
+        return;
+      }
+
+      const modo = document.getElementById("scanner-modo").value;
+      if (modo === "unitario") {
+        beepScanner(true);
+        pararCameraScanner();
+        fecharModais();
+        document.getElementById("cad-iccid").value = info.iccid;
+        if (info.operadora_sugerida) {
+          const sel = document.getElementById("cad-operadora");
+          if ([...sel.options].some((o) => o.value === info.operadora_sugerida)) sel.value = info.operadora_sugerida;
+        }
+        await atualizarInfoIccidCadastro(info.iccid);
+        abrirModal("modal-cadastro");
+        document.getElementById("cad-linha").focus();
+        return;
+      }
+
+      // Modo contínuo / almoxarifado
+      if (info.ja_cadastrado) {
+        beepScanner(false);
+        statusEl.textContent = `⚠️ ICCID ${info.iccid} já está cadastrado no estoque.`;
+        registrarLogSessaoScanner(`⚠️ Duplicado: ${info.iccid} já existe`, false);
+        return;
+      }
+
+      const op = info.operadora_sugerida || document.getElementById("scanner-operadora-padrao").value;
+      const franquia = parseFloat(document.getElementById("scanner-franquia-padrao").value) || 1024;
+      const cad = await apiFetch("/api/chips", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ iccid: info.iccid, numero_linha: "", operadora: op, franquia_mb: franquia })
+      });
+      const cadData = await cad.json();
+      if (!cad.ok) {
+        beepScanner(false);
+        statusEl.textContent = `Erro ao cadastrar ${info.iccid}: ${cadData.detail}`;
+        registrarLogSessaoScanner(`❌ Erro em ${info.iccid}: ${cadData.detail}`, false);
+        return;
+      }
+      beepScanner(true);
+      statusEl.textContent = `✓ ${info.iccid} (${op}) salvo no estoque! Pronto para o próximo chip.`;
+      registrarLogSessaoScanner(`✓ ${info.iccid} • ${op} (${franquia} MB) salvo [${origem}]`, true);
+      await carregarDados();
+    }
+
+    function abrirModalScanner(modo = "continuo") {
+      document.getElementById("scanner-modo").value = modo;
+      atualizarModoScannerUI();
+      abrirModal("modal-scanner");
+      listarCameras();
+      setTimeout(() => document.getElementById("scanner-hid-input").focus(), 60);
+    }
+
+    function atualizarModoScannerUI() {
+      const cont = document.getElementById("scanner-modo").value === "continuo";
+      document.getElementById("scanner-padrao-op-box").classList.toggle("hidden", !cont);
+      document.getElementById("scanner-padrao-fr-box").classList.toggle("hidden", !cont);
     }
 
     async function verTimeline(iccid) {
@@ -552,7 +916,12 @@
 
       if (acao === "fechar-modais") fecharModais();
       else if (acao === "logout") await logout();
-      else if (acao === "abrir-cadastro") abrirModal("modal-cadastro");
+      else if (acao === "abrir-scanner") abrirModalScanner("continuo");
+      else if (acao === "escanear-unitario") { fecharModais(); abrirModalScanner("unitario"); }
+      else if (acao === "iniciar-camera") await iniciarCameraScanner();
+      else if (acao === "alternar-lanterna") await alternarLanternaScanner();
+      else if (acao === "escolher-imagem-scanner") document.getElementById("scanner-file").click();
+      else if (acao === "abrir-cadastro") { abrirModal("modal-cadastro"); document.getElementById("cad-iccid").focus(); }
       else if (acao === "abrir-lote") abrirModal("modal-lote");
       else if (acao === "abrir-torre") {
         document.getElementById("torre-iccid").innerHTML = chipsData
@@ -595,6 +964,79 @@
 
     document.getElementById("filtro-status").addEventListener("change", renderizarTabela);
     document.getElementById("busca").addEventListener("input", renderizarTabela);
+    document.getElementById("scanner-modo").addEventListener("change", atualizarModoScannerUI);
+    document.getElementById("cad-iccid").addEventListener("input", (e) => atualizarInfoIccidCadastro(e.target.value));
+
+    document.getElementById("scanner-hid-input").addEventListener("keydown", async (e) => {
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        const val = e.target.value.trim();
+        e.target.value = "";
+        if (val) await processarLeituraCodigo(val, "Leitor USB/HID");
+      }
+    });
+
+    document.getElementById("scanner-file").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      const statusEl = document.getElementById("scanner-status");
+      statusEl.textContent = "Analisando imagem selecionada...";
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = async () => {
+        try {
+          const c = document.createElement("canvas");
+          c.width = img.naturalWidth;
+          c.height = img.naturalHeight;
+          c.getContext("2d", { willReadFrequently: true }).drawImage(img, 0, 0);
+          const bruto = await decodificarFrameCanvas(
+            c,
+            c.width,
+            c.height,
+            (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh),
+          );
+          if (bruto) await processarLeituraCodigo(bruto, "Foto");
+          else {
+            beepScanner(false);
+            statusEl.textContent = "Não foi possível detectar um código de barras nítido na foto.";
+          }
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.src = url;
+    });
+
+    // Captura automática de pistola laser USB/Bluetooth mesmo fora do input focado
+    let hidBuf = "";
+    let hidLastTs = 0;
+    document.addEventListener("keydown", async (e) => {
+      if (!usuarioAtual || (usuarioAtual.perfil !== "admin" && usuarioAtual.perfil !== "operador")) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const now = Date.now();
+      if (now - hidLastTs > 90) hidBuf = "";
+      hidLastTs = now;
+      if (e.key === "Enter" || e.key === "Tab") {
+        if (hidBuf.length >= 15) {
+          e.preventDefault();
+          const code = hidBuf;
+          hidBuf = "";
+          if (document.getElementById("modal-scanner").classList.contains("hidden")) {
+            abrirModalScanner("unitario");
+          }
+          await processarLeituraCodigo(code, "Leitor USB/HID");
+        } else {
+          hidBuf = "";
+        }
+      } else if (e.key.length === 1) {
+        hidBuf += e.key;
+      }
+    });
+
+    window.addEventListener("pagehide", pararCameraScanner);
+    window.addEventListener("beforeunload", pararCameraScanner);
 
     document.getElementById("form-cadastro").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -611,6 +1053,8 @@
       });
       const data = await res.json();
       if (!res.ok) return alert(data.detail || "Erro ao cadastrar");
+      document.getElementById("form-cadastro").reset();
+      document.getElementById("cad-iccid-info").classList.add("hidden");
       fecharModais();
       await carregarDados();
     });

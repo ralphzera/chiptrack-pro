@@ -160,3 +160,47 @@ def test_importacao_lote_e_csv_formula_safe(client: TestClient):
     csv_resp = client.get("/api/relatorio/csv")
     assert csv_resp.status_code == 200
     assert "'=CMD|calc" in csv_resp.text
+
+
+def test_decodificar_iccid_e_cadastro_rapido_sem_linha(client: TestClient):
+    _login(client, "admin@teste.local", "Admin#2026")
+
+    # Extrai ICCID de leitura com sufixo/espaços e detecta que já existe no seed
+    r_seed = client.get("/api/chips/decodificar-iccid", params={"codigo": " 8955061020004819201F "})
+    assert r_seed.status_code == 200
+    b_seed = r_seed.json()
+    assert b_seed["iccid"] == "8955061020004819201"
+    assert b_seed["operadora_sugerida"] == "Vivo"
+    assert b_seed["ja_cadastrado"] is True
+
+    # Prefixos das operadoras brasileiras
+    for codigo, esperada in [
+        ("8955051020004819950", "Claro"),
+        ("8955041020004819951", "TIM"),
+        ("8955181020004819952", "Arqia M2M"),
+    ]:
+        r_op = client.get("/api/chips/decodificar-iccid", params={"codigo": codigo})
+        assert r_op.status_code == 200
+        assert r_op.json()["operadora_sugerida"] == esperada
+        assert r_op.json()["ja_cadastrado"] is False
+
+    # Código inválido deve retornar 422
+    assert client.get("/api/chips/decodificar-iccid", params={"codigo": "ABC-123"}).status_code == 422
+
+    # Cadastro rápido pelo scanner sem informar linha ainda
+    r_cad = client.post("/api/chips", json={
+        "iccid": "8955051020004819950",
+        "numero_linha": "",
+        "operadora": "Claro",
+        "franquia_mb": 1024,
+    })
+    assert r_cad.status_code == 200
+    chips = client.get("/api/chips").json()["chips"]
+    novo = next(c for c in chips if c["iccid"] == "8955051020004819950")
+    assert novo["numero_linha"] == "A definir (Estoque)"
+
+
+def test_bundle_zxing_offline_servido(client: TestClient):
+    r = client.get("/static/vendor/zxing.min.js")
+    assert r.status_code == 200
+    assert "BrowserMultiFormatReader" in r.text

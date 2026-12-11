@@ -2,7 +2,63 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import Optional
+
+IIN_OPERADORAS: dict[tuple[str, ...], str] = {
+    ("895506", "895510", "895511", "895523"): "Vivo",
+    ("895505", "895538"): "Claro",
+    ("895502", "895503", "895504", "895508"): "TIM",
+    ("895518", "895599"): "Arqia M2M",
+}
+
+
+def validar_luhn(numero: str) -> bool:
+    """Valida dígito verificador Luhn padrão de cartões SIM (ICCID)."""
+    if not numero or not numero.isdigit():
+        return False
+    soma = 0
+    dobrar = False
+    for ch in reversed(numero):
+        d = int(ch)
+        if dobrar:
+            d *= 2
+            if d > 9:
+                d -= 9
+        soma += d
+        dobrar = not dobrar
+    return soma % 10 == 0
+
+
+def detectar_operadora_iccid(iccid: str) -> Optional[str]:
+    """Infere a operadora brasileira a partir do prefixo IIN/MNC (8955xx) do ICCID."""
+    for prefixos, operadora in IIN_OPERADORAS.items():
+        if iccid.startswith(prefixos):
+            return operadora
+    return None
+
+
+def extrair_iccid_de_codigo(bruto: str) -> Optional[str]:
+    """Extrai o ICCID (19-20 dígitos) de leituras de código de barras ou QR Code."""
+    limpo = re.sub(r"[\s\-().]+", "", (bruto or "").strip().upper())
+    if not limpo:
+        return None
+    m = re.search(r"89\d{17,18}", limpo)
+    if m:
+        return m.group(0)
+    m2 = re.search(r"(?<!\d)\d{19,20}(?!\d)", limpo)
+    return m2.group(0) if m2 else None
+
+
+def analisar_codigo_barras(bruto: str) -> dict:
+    iccid = extrair_iccid_de_codigo(bruto)
+    if not iccid:
+        return {"iccid": None, "operadora_sugerida": None, "luhn_valido": False}
+    return {
+        "iccid": iccid,
+        "operadora_sugerida": detectar_operadora_iccid(iccid),
+        "luhn_valido": validar_luhn(iccid),
+    }
 
 TAC_DATABASE: dict[str, tuple[str, str]] = {
     "35489210": ("POS", "Ingenico Move/5000 (Maquininha)"),

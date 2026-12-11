@@ -6,7 +6,7 @@ import io
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
@@ -23,7 +23,12 @@ from .schemas import (
     TelemetriaIngestao,
     UsuarioCreate,
 )
-from .telemetria import TORRES_ERB_DB, analisar_telemetria_rede, jitter_deterministico
+from .telemetria import (
+    TORRES_ERB_DB,
+    analisar_codigo_barras,
+    analisar_telemetria_rede,
+    jitter_deterministico,
+)
 
 
 def _csv_safe(v):
@@ -174,6 +179,22 @@ def criar_usuario(
 
 
 # ------------------------------------------------------------------ Chips & Estoque
+
+@app.get("/api/chips/decodificar-iccid")
+def decodificar_iccid(
+    codigo: str = Query(..., min_length=4, max_length=120),
+    db: Session = Depends(database.get_db),
+    _user: Usuario = Depends(get_usuario_atual),
+):
+    info = analisar_codigo_barras(codigo)
+    if not info["iccid"]:
+        raise HTTPException(
+            status_code=422,
+            detail="Nenhum ICCID válido (19 ou 20 dígitos) encontrado no código lido.",
+        )
+    ja_cadastrado = db.query(Chip).filter(Chip.iccid == info["iccid"]).first() is not None
+    return {**info, "ja_cadastrado": ja_cadastrado}
+
 
 @app.get("/api/chips")
 def listar_chips(db: Session = Depends(database.get_db), _user: Usuario = Depends(get_usuario_atual)):
